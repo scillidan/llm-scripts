@@ -1,26 +1,12 @@
-# llm-prompts
+# llm-scripts
 
-Small LLM prompt tasks behind one dispatcher. Each task talks to a local
-llama.cpp server or, for `deepseek-*` model names, the DeepSeek API.
+Small LLM prompt tasks behind one dispatcher. Each task talks to a local llama.cpp server or, for `deepseek-*` model names, the DeepSeek API.
 
 ## Requirements
 
-- [uv](https://docs.astral.sh/uv/) — runs the PEP 723 scripts and installs
-  `requests` per script on first use
+- [uv](https://docs.astral.sh/uv/) — runs the PEP 723 scripts and installs `requests` per script on first use
 - Python 3.12+ (managed by uv)
-- A llama.cpp server on `http://127.0.0.1:8080`, and/or `DEEPSEEK_API_KEY` for
-  DeepSeek models
-
-## Install
-
-No package install is needed. Put the directory on PATH and write aliases:
-
-```sh
-export PATH="$HOME/Share/projs/llm-prompts:$PATH"
-
-alias transd='llm.sh --prompt translate --model deepseek-flash'
-alias sumd='llm.sh --prompt summarize --model deepseek-flash'
-```
+- A local llama.cpp server, and/or `DEEPSEEK_API_KEY` for DeepSeek models
 
 `llm.sh` resolves its own directory, so it works from any working directory.
 
@@ -30,11 +16,10 @@ alias sumd='llm.sh --prompt summarize --model deepseek-flash'
 llm.sh --prompt <name> [--model <model>] [--host <url>] <text | --stdin>
 ```
 
-`--prompt` names the task; it maps to `lib/llm_<name>.py` with `-` replaced by
-`_` (`lambda-replace` runs `llm_lambda_replace.py`).
+`--prompt` names the task; it maps to `lib/llm_<name>.py` with `-` replaced by `_` (`lambda-replace` runs `llm_lambda_replace.py`).
 
 | --prompt | does |
-| --- | --- |
+| :- | :- |
 | abbreviate | expand or shorten abbreviations, optional cache |
 | changelog | turn a git log range into changelog bullets |
 | comment | add line-by-line comments to code |
@@ -55,8 +40,7 @@ llm.sh --prompt translate --style serious "text"
 llm.sh --prompt changelog --range v1.2.0..HEAD --one-line
 ```
 
-`translate`'s preset flag is `--style` here; it was `--prompt` before, which
-would collide with the dispatcher.
+`translate`'s preset flag is `--style` here; it was `--prompt` before, which would collide with the dispatcher.
 
 ## Environment
 
@@ -68,12 +52,6 @@ would collide with the dispatcher.
 ## Notes
 
 - `abbreviate` caches in `./.llm_abbreviate/cache.txt` (gitignored).
-- `similar-commit` uses the embedding server, not the chat server; a plain
-  `--host` is remapped to `--embed-host` for it.
+- `similar-commit` uses the embedding server, not the chat server; a plain `--host` is remapped to `--embed-host` for it.
 - `context/lib/md_llm_trans.py` in the scripts repo still imports
-  `lib/llm_utils` from its own tree. Point its `sys.path` here before deleting
-  the old copy.
-
-## License
-
-MIT
+  `lib/llm_utils` from its own tree. Point its `sys.path` here before deleting the old copy.
