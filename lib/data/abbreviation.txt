@@ -1,0 +1,4 @@
+# Abbreviation table: one "phrase | abbreviation" per line, case-insensitive.
+# Seed for cache/llm_abbreviate.txt, which is copied from this file on first
+# run and is the file to edit afterwards. This seed is not read again.
+depend | dep

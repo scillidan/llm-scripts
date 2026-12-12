@@ -20,15 +20,16 @@
 #   echo "configuration" | uv run llm_abbreviate.py --stdin
 #   cat terms.txt | uv run llm_abbreviate.py --stdin --host http://localhost:8080
 #
-#   # With cache (persist LLM results for reuse)
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --input "abbreviation" --save-cache
+#   # With cache (persist LLM results for reuse, also read as the user table)
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --save-cache "abbreviation"
 #
-#   # With user abbreviation table (--include entries take priority over cache and LLM)
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --input "provider" --include my_abbr.txt
+#   # With user abbreviation table (replaces the default cache-as-table, no caching)
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --include my_abbr.txt "provider"
 
 
 import argparse
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Optional
@@ -52,8 +53,10 @@ DEFAULT_ABBR_PROMPT = (
     "No explanations. No punctuation. No extra words."
 )
 
-CACHE_FILE = ".llm_abbreviate/cache.txt"
-DEFAULT_INCLUDE = Path(__file__).parent / "data" / "abbreviation.cht"
+CACHE_DIR = Path(__file__).parent.parent / "cache"
+CACHE_FILE = "llm_abbreviate.txt"
+# Shipped seed for the cache file; not read once that file exists.
+DEFAULT_INCLUDE = Path(__file__).parent / "data" / "abbreviation.txt"
 
 
 def parse_pipe_table(filepath: str) -> dict:
@@ -84,6 +87,13 @@ def save_to_cache(filepath: str, key: str, value: str):
         f.write(f"{key} | {value}\n")
 
 
+def write_default_cache(template: Path, cache_path: str):
+    # First run: the cache starts as a copy of the shipped seed and is the
+    # user's file to edit from then on.
+    Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(template, cache_path)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Get abbreviation for words/phrases using local LLM with optional table caching."
@@ -109,13 +119,13 @@ def main():
         type=str,
         action="append",
         default=None,
-        help="User abbreviation table file, repeatable (pipe-delimited, priority over cache and LLM)",
+        help="User abbreviation table file, repeatable (pipe-delimited, priority over LLM); replaces the default cache-as-table and disables the cache",
     )
     parser.add_argument(
         "--cache-file",
         type=str,
         default=None,
-        help=f"Cache file path (default: <script_dir>/{CACHE_FILE})",
+        help=f"Cache file path (default: <script_dir>/{CACHE_DIR.name}/{CACHE_FILE})",
     )
 
     args = parser.parse_args()
@@ -127,10 +137,15 @@ def main():
             print("Error: No input provided", file=sys.stderr)
         sys.exit(1)
 
-    cache_path = args.cache_file or str(Path(__file__).parent / CACHE_FILE)
+    cache_path = args.cache_file or str(CACHE_DIR / CACHE_FILE)
 
     include_table = {}
     for fpath in args.include or [str(DEFAULT_INCLUDE)]:
+        if not args.include and Path(fpath) == DEFAULT_INCLUDE:
+            # No --include given: the cache file is also the user's table.
+            if not os.path.exists(cache_path):
+                write_default_cache(DEFAULT_INCLUDE, cache_path)
+            fpath = cache_path
         include_table.update(parse_pipe_table(fpath))
 
     cache_table = {}

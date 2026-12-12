@@ -51,7 +51,11 @@ llm.sh --prompt changelog --range v1.2.0..HEAD --one-line
 
 ## Notes
 
-- `abbreviate` caches in `./.llm_abbreviate/cache.txt` (gitignored).
+- `abbreviate` caches in `cache/llm_abbreviate.txt` (whole `cache/` is
+  gitignored), created on first run from `lib/data/abbreviation.txt`. That file
+  is also your table: edit it directly (`phrase | abbr`, one per line).
+  `--include <file>` replaces it with your own table(s) and turns off cache use;
+  relative paths are relative to `llm.sh`.
 - `similar-commit` uses the embedding server, not the chat server; a plain `--host` is remapped to `--embed-host` for it.
 - `context/lib/md_llm_trans.py` in the scripts repo still imports
   `lib/llm_utils` from its own tree. Point its `sys.path` here before deleting the old copy.
