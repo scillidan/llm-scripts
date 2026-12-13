@@ -40,6 +40,21 @@ llm.sh --prompt changelog --range v1.2.0..HEAD --one-line
 git add -p && llm.sh --host http://localhost:8010 --prompt commit --model commit-splitter-4b
 ```
 
+## Standalone script
+
+`mds_trans.sh` takes files instead of text: it picks the language pair
+interactively and writes the result next to each input. Run it directly, or point
+a SendTo shortcut / Thunar custom action at it.
+
+```sh
+mds_trans.sh                              # menu: source and target language
+mds_trans.sh --source=en --target=zh a.md b.txt
+```
+
+It calls `llm.sh --prompt mds-trans`, which writes `a.zh.md` next to each input,
+keeps Markdown structure (code blocks, links, frontmatter, placeholders) intact and
+cleans up CJK punctuation and spacing. `DEEPSEEK_API_KEY` is required.
+
 ## Notes
 
 - `abbreviate` caches in `cache/llm_abbreviate.txt` (whole `cache/` is gitignored), created on first run from `lib/data/abbreviation.txt`. That file is also your table: edit it directly (`phrase | abbr`, one per line). `--include <file>` replaces it with your own table(s) and turns off cache use; relative paths are relative to `llm.sh`.
