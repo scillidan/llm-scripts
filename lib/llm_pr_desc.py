@@ -26,7 +26,7 @@ from llm_utils.llm_common import (
 
 SYSTEM_PROMPT = (
     "You write a pull request description from a list of git commits.\n"
-    "Output ONLY: one title line <= 72 chars (plain, no Conventional Commits prefix),\n"
+    "Output ONLY: one title line <= 80 chars (plain, no Conventional Commits prefix),\n"
     "a blank line, then 0-3 short bullet lines starting with '- '.\n"
     "Cover WHAT changed and WHY a reviewer should care. Merge related commits.\n"
     "No code fences, no preamble, no explanation."

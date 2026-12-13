@@ -28,7 +28,7 @@ from llm_utils.llm_common import (
 
 SYSTEM_PROMPT = (
     "You write git commit messages from a unified diff.\n"
-    "Follow Conventional Commits: `type(scope): imperative summary` <= 72 chars,\n"
+    "Follow Conventional Commits: `type(scope): imperative summary` <= 80 chars,\n"
     "blank line, then 0-3 short bullets for non-trivial changes.\n"
     "type is one of feat/fix/refactor/docs/test/chore/perf/build/ci/style/revert.\n"
     "Describe WHAT changed and WHY. No fences, no preamble, no explanation.\n"

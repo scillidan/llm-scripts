@@ -26,7 +26,7 @@ from llm_utils.llm_common import (
 SYSTEM_PROMPT = (
     "You normalize a hand-written git commit message into Conventional Commits.\n"
     "Keep the original meaning and language. Output ONLY the normalized message:\n"
-    "one subject <= 72 chars `type(scope): imperative summary`, optional blank\n"
+    "one subject <= 80 chars `type(scope): imperative summary`, optional blank\n"
     "line and 0-3 short bullets.\n"
     "type is one of feat/fix/refactor/docs/test/chore/perf/build/ci/style/revert.\n"
     "If the input is already valid, output it unchanged.\n"

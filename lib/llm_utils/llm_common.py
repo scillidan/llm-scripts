@@ -402,9 +402,13 @@ def call_llm_validated(
     base = prompt
     last = ""
     for attempt in range(1, max(1, attempts) + 1):
-        this = base if attempt == 1 else (
-            f"{base}\n\n[Previous output was REJECTED by the format check]\n"
-            f"{last}\n\n{repair_hint}"
+        this = (
+            base
+            if attempt == 1
+            else (
+                f"{base}\n\n[Previous output was REJECTED by the format check]\n"
+                f"{last}\n\n{repair_hint}"
+            )
         )
         raw = call_llm_retry(this, model, host, timeout, **kwargs)
         cleaned = validator(raw)
@@ -429,13 +433,11 @@ _NOISE_PREFIXES = (
 )
 
 _COMMIT_TYPES = "feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert"
-_COMMIT_SUBJECT_RE = re.compile(
-    rf"^({_COMMIT_TYPES})(\([A-Za-z0-9_./-]+\))?!?: \S.*$"
-)
+_COMMIT_SUBJECT_RE = re.compile(rf"^({_COMMIT_TYPES})(\([A-Za-z0-9_./-]+\))?!?: \S.*$")
 
 COMMIT_REPAIR_HINT = (
     "Your previous output was REJECTED. Output ONLY one Conventional Commits "
-    "subject line, <= 72 chars, exactly like `fix(parser): handle empty input`. "
+    "subject line, <= 80 chars, exactly like `fix(parser): handle empty input`. "
     "It MUST start with one of feat/fix/refactor/docs/test/chore/perf/build/ci/style/revert, "
     "an optional (scope), then ': '. No preamble, no code fences, no quotes."
 )
@@ -445,19 +447,18 @@ def validate_commit_message(raw: str) -> Optional[str]:
     """Conventional Commits validator: normalized message, or None.
 
     Only the subject is strictly enforced (type whitelist, optional scope,
-    <= 72 chars). Body lines are kept but capped at 3, so a 0.5B model isn't
+    <= 80 chars). Body lines are kept but capped at 3, so a 0.5B model isn't
     retried forever for writing prose instead of bullets.
     """
     lines = [ln.rstrip() for ln in strip_fences(raw).splitlines()]
     while lines and (
-        not lines[0].strip()
-        or lines[0].strip().lower().startswith(_NOISE_PREFIXES)
+        not lines[0].strip() or lines[0].strip().lower().startswith(_NOISE_PREFIXES)
     ):
         lines.pop(0)
     if not lines:
         return None
     subject = lines[0].strip()
-    if len(subject) > 72 or not _COMMIT_SUBJECT_RE.fullmatch(subject):
+    if len(subject) > 80 or not _COMMIT_SUBJECT_RE.fullmatch(subject):
         return None
     body = [ln.rstrip() for ln in lines[1:] if ln.strip()][:3]
     return "\n".join([subject, "", *body]).rstrip() if body else subject
@@ -494,7 +495,7 @@ def validate_changelog(raw: str, *, one_line: bool = False) -> Optional[str]:
 
 
 PR_REPAIR_HINT = (
-    "Your previous output was REJECTED. Output ONLY a PR title line (<= 72 chars), "
+    "Your previous output was REJECTED. Output ONLY a PR title line (<= 80 chars), "
     "a blank line, then 0-3 bullet lines starting with '- '. "
     "No code fences, no preamble, no explanation."
 )
@@ -504,14 +505,13 @@ def validate_pr_desc(raw: str) -> Optional[str]:
     """PR title + <=3 bullets: normalized text, or None."""
     lines = [ln.rstrip() for ln in strip_fences(raw).splitlines()]
     while lines and (
-        not lines[0].strip()
-        or lines[0].strip().lower().startswith(_NOISE_PREFIXES)
+        not lines[0].strip() or lines[0].strip().lower().startswith(_NOISE_PREFIXES)
     ):
         lines.pop(0)
     if not lines:
         return None
     title = lines[0].strip().lstrip("#").strip()
-    if not title or len(title) > 72:
+    if not title or len(title) > 80:
         return None
     body = [ln.strip() for ln in lines[1:] if ln.strip()][:3]
     return "\n".join([title, "", *body]).rstrip() if body else title
@@ -530,6 +530,7 @@ def make_enum_validator(choices, *, casefold: bool = True) -> Validator:
 
 def make_json_validator(required_keys=()) -> Validator:
     """fix-json / extract: return canonical JSON text, or None."""
+
     def _v(raw):
         m = re.search(r"\{.*\}|\[.*\]", strip_fences(raw), re.DOTALL)
         if not m:
@@ -545,6 +546,7 @@ def make_json_validator(required_keys=()) -> Validator:
         if not isinstance(obj, (dict, list)):
             return None
         return json.dumps(obj, ensure_ascii=False)
+
     return _v
 
 
@@ -581,7 +583,11 @@ def _embed_chunk(texts, host, model, timeout, endpoint):
             out[idx] = emb
     if any(v is None for v in out):
         # Some builds return embeddings in input order without `index`.
-        ordered = [d.get("embedding") for d in data if isinstance(d, dict) and d.get("embedding")]
+        ordered = [
+            d.get("embedding")
+            for d in data
+            if isinstance(d, dict) and d.get("embedding")
+        ]
         if len(ordered) == len(texts):
             out = ordered
         else:
@@ -643,14 +649,22 @@ def call_rerank(
             print(f"rerank: {e}, falling back", file=sys.stderr)
         return None
 
-    items = data.get("results") or data.get("data") or (data if isinstance(data, list) else [])
+    items = (
+        data.get("results")
+        or data.get("data")
+        or (data if isinstance(data, list) else [])
+    )
     scored = []
     for pos, item in enumerate(items):
         if not isinstance(item, dict):
             continue
         idx = item.get("index", pos)
         score = item.get("relevance_score", item.get("score"))
-        if isinstance(idx, int) and isinstance(score, (int, float)) and 0 <= idx < len(documents):
+        if (
+            isinstance(idx, int)
+            and isinstance(score, (int, float))
+            and 0 <= idx < len(documents)
+        ):
             scored.append((idx, float(score)))
     if not scored:
         if debug:
