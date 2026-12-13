@@ -26,6 +26,7 @@ llm.sh --prompt <name> [--model <model>] [--host <url>] <text | --stdin>
 | explain | explain a concept in simple terms |
 | grammar | correct grammar and spelling |
 | lambda-replace | turn replace examples into Python lambdas |
+| mds-trans | translate Markdown/TXT files (placeholder-preserving) |
 | pr-desc | PR title plus up to three bullets from a branch |
 | similar-commit | find the most similar existing commit subjects |
 | summarize | key points and a short summary |
