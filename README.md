@@ -47,13 +47,17 @@ interactively and writes the result next to each input. Run it directly, or poin
 a SendTo shortcut / Thunar custom action at it.
 
 ```sh
-mds_trans.sh                              # menu: source and target language
-mds_trans.sh --source=en --target=zh a.md b.txt
+mds_trans.sh                              # menu: backend, model, source and target language
+mds_trans.sh --model=gemma-3-12b-it --source=en --target=zh a.md b.txt
 ```
 
-It calls `llm.sh --prompt mds-trans`, which writes `a.zh.md` next to each input,
-keeps Markdown structure (code blocks, links, frontmatter, placeholders) intact and
-cleans up CJK punctuation and spacing. `DEEPSEEK_API_KEY` is required.
+Writes `a.zh.md` next to each input. Markdown structure (code blocks, links,
+frontmatter, placeholders) is preserved; CJK output gets punctuation and spacing
+cleanup. `--backend`, `--model`, `--source`, `--target` and the `LLM_BACKEND`,
+`LLM_TRANS_MODEL`, `LLM_TRANS_SRC`, `LLM_TRANS_TGT` env vars skip the menu. Every
+other argument is treated as a file path, so task flags such as `--concurrency`,
+`--suffix` or `--kill-server` are rejected here — pass them straight to
+`llm.sh --prompt mds-trans` when you need them.
 
 ## Notes
 

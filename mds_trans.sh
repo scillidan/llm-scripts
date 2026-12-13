@@ -1,12 +1,16 @@
 #!/bin/sh
-# Translate Markdown/TXT files using DeepSeek (preserving formatting)
+# Translate Markdown/TXT files using llama.cpp or DeepSeek (preserving formatting)
 #
 # Markdown placeholder/tokenization strategy adapted from:
 #   https://github.com/rockbenben/md-translator
 #
+# Model language support (see lib/llm_mds_trans.py for full list):
+#   gemma-3-12b-it        https://ai.google.dev/gemma/core/cards/gemma-3  (140+)
+#   translategemma-12b-it-i1  https://ai.google.dev/gemma/core/translate-gemma (~30)
+#
 # Requires:
 #   uv (https://docs.astral.sh/uv/)
-#   DEEPSEEK_API_KEY
+#   llama.cpp server running, or DEEPSEEK_API_KEY for the DeepSeek backend
 #
 # Usage:
 #   Windows:
@@ -20,23 +24,30 @@
 #     ./script.sh <file1.md> <file2.txt> ...
 #
 #   Non-interactive (skip menu):
-#     ./script.sh --source=en --target=zh <file1.md>
-#     LLM_TRANS_SRC=en LLM_TRANS_TGT=zh ./script.sh <file1.md>
+#     ./script.sh --model=gemma-3-12b-it --source=en --target=zh <file1.md>
+#     ./script.sh --backend=deepseek --source=en --target=zh <file1.md>
+#     LLM_TRANS_MODEL=gemma-3-12b-it LLM_TRANS_SRC=en LLM_TRANS_TGT=zh ./script.sh <file1.md>
 #
 # ── Built-in ENV defaults ─────────────────────────────────────────────────────
 # Set externally to skip the interactive menu. Precedence: --args > ENV > menu.
-#   LLM_TRANS_MODEL=deepseek-flash
+#   LLM_BACKEND=llamacpp|deepseek
+#   LLM_TRANS_MODEL=gemma-3-12b-it
 #   LLM_TRANS_SRC=en
 #   LLM_TRANS_TGT=zh
 
 # ── Parse --args ─────────────────────────────────────────────────────────────
 
+arg_backend=""
 arg_model=""
 arg_source=""
 arg_target=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
+	--backend=*)
+		arg_backend="${1#--backend=}"
+		shift
+		;;
 	--model=*)
 		arg_model="${1#--model=}"
 		shift
@@ -73,9 +84,56 @@ fi
 
 # ── Model selection ──────────────────────────────────────────────────────────
 
-MODEL="${arg_model:-${LLM_TRANS_MODEL:-deepseek-flash}}"
-if [ -z "$DEEPSEEK_API_KEY" ]; then
-	echo "Error: DEEPSEEK_API_KEY is required"
+# Available models (display-name:model-tag)
+MODELS="Gemma-3-12b:gemma-3-12b-it TranslateGemma-12b:translategemma-12b-it-i1 DeepSeek-Flash:deepseek-flash"
+BACKEND="${arg_backend:-${LLM_BACKEND:-}}"
+
+if [ -n "$arg_model" ]; then
+	MODEL="$arg_model"
+elif [ -n "$LLM_TRANS_MODEL" ]; then
+	MODEL="$LLM_TRANS_MODEL"
+elif [ "$BACKEND" = "deepseek" ]; then
+	MODEL="deepseek-flash"
+else
+	echo "Select model:"
+	mnum=0
+	for entry in $MODELS; do
+		name="${entry%%:*}"
+		code="${entry#*:}"
+		mnum=$((mnum + 1))
+		printf "  %d) %-22s %s\n" "$mnum" "$name" "$code"
+	done
+	printf "Choice [1]: "
+	read mchoice
+	mchoice=${mchoice:-1}
+
+	if echo "$mchoice" | grep -qE '^[0-9]+$'; then
+		MODEL=$(echo "$MODELS" | tr ' ' '\n' | sed -n "${mchoice}p" | cut -d: -f2)
+		if [ -z "$MODEL" ]; then
+			echo "Error: Invalid selection"
+			echo "Press Enter to exit..."
+			read
+			exit 1
+		fi
+	else
+		MODEL="$mchoice"
+	fi
+fi
+
+if [ -z "$BACKEND" ]; then
+	case "$MODEL" in
+	deepseek-*) BACKEND="deepseek" ;;
+	*) BACKEND="llamacpp" ;;
+	esac
+fi
+if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ]; then
+	echo "Error: Invalid backend: $BACKEND"
+	echo "Press Enter to exit..."
+	read
+	exit 1
+fi
+if [ "$BACKEND" = "deepseek" ] && [ -z "$DEEPSEEK_API_KEY" ]; then
+	echo "Error: DEEPSEEK_API_KEY is required for the DeepSeek backend"
 	echo "Press Enter to exit..."
 	read
 	exit 1
@@ -172,17 +230,22 @@ else
 fi
 
 echo ""
+echo "Backend: $BACKEND"
 echo "Model:   $MODEL"
 echo "Source:  $SRC_LANG"
 echo "Target:  $TGT_LANG"
 echo ""
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-HOST="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
+if [ "$BACKEND" = "deepseek" ]; then
+	HOST="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
+else
+	HOST="http://127.0.0.1:8010"
+fi
 
 error=0
 
-if ! "$script_dir/llm.sh" --prompt mds-trans \
+if ! LLM_BACKEND="$BACKEND" "$script_dir/llm.sh" --prompt mds-trans \
 	--host "$HOST" \
 	--model "$MODEL" \
 	--src-lang "$SRC_LANG" \

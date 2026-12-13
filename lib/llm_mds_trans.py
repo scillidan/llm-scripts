@@ -7,15 +7,40 @@
 # ]
 # ///
 
-# mds_trans - Translate Markdown/TXT files via DeepSeek
+# mds_trans - Translate Markdown/TXT files via llama.cpp or DeepSeek
 # Markdown placeholder/tokenization strategy adapted from:
 #   https://github.com/rockbenben/md-translator
 #
 # Built-in defaults:
-#   LLM_TRANS_MODEL=deepseek-flash
+#   LLM_TRANS_MODEL=gemma-3-12b-it
 #   LLM_TRANS_SRC=auto
 #   LLM_TRANS_TGT=zh
 # Precedence: --args > ENV > built-in defaults
+#
+# ── Model language support ────────────────────────────────────────────────────
+#
+# gemma-3-12b-it
+#   Model card claims 140+ languages; quality varies significantly.
+#   https://ai.google.dev/gemma/core/cards/gemma-3
+#   NOTE: The GGUF model running locally may differ from the cloud version.
+#   The 140+ figure describes Google's API endpoint, not necessarily the
+#   local checkpoint. Verify with your GGUF if a specific language works.
+#
+# translategemma-12b-it-i1
+#   Trained on ~30 high-resource languages for translation-specific tasks.
+#   Model card: https://ai.google.dev/gemma/core/translate-gemma
+#   Known supported (ISO 639-1):
+#     ar (Arabic)         cs (Czech)        da (Danish)       de (German)
+#     el (Greek)          en (English)      es (Spanish)      fi (Finnish)
+#     fr (French)         he (Hebrew)       hi (Hindi)        hu (Hungarian)
+#     id (Indonesian)     it (Italian)      ja (Japanese)     ko (Korean)
+#     nl (Dutch)          no (Norwegian)    pl (Polish)       pt (Portuguese)
+#     ro (Romanian)       ru (Russian)      sv (Swedish)      th (Thai)
+#     tr (Turkish)        uk (Ukrainian)    vi (Vietnamese)   zh (Chinese)
+#   Chinese dialects: zh (Simplified), zh-tw (Traditional).
+#
+#   To verify your GGUF supports a language, check the tokenizer vocabulary
+#   or test with a short sentence via the llama.cpp /v1/chat/completions API.
 
 import os
 import re
@@ -28,7 +53,7 @@ import subprocess
 
 import requests
 
-from llm_utils.llm_common import call_deepseek, normalize_text
+from llm_utils.llm_common import call_deepseek, call_llamacpp, normalize_text
 
 from langdetect import detect, DetectorFactory
 from iso639 import Lang
@@ -425,15 +450,27 @@ def postprocess(text):
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# LLM translation — DeepSeek backend
+# LLM translation — dual model support
 # ════════════════════════════════════════════════════════════════════════════
 
+DEFAULT_DEEPSEEK_HOST = "https://api.deepseek.com"
+DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
+DEFAULT_HOST = "http://127.0.0.1:8010"
+DEFAULT_MODEL = "gemma-3-12b-it"
 DEFAULT_DEEPSEEK_HOST = "https://api.deepseek.com"
 DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 DEFAULT_CONCURRENCY = 3
 DEFAULT_TIMEOUT = 120
 MAX_RETRIES = 3
 RETRY_DELAYS = [1, 3, 8]
+
+# Models that use TranslateGemma's translation-optimized prompt format
+_TRANSLATEGEMMA_PREFIXES = ("translategemma",)
+
+
+def is_translategemma(model_name):
+    """Check if the model is a TranslateGemma variant (needs /completion endpoint)."""
+    return model_name.lower().startswith(_TRANSLATEGEMMA_PREFIXES)
 
 
 def _find_pid_by_port(host):
@@ -715,9 +752,15 @@ def main():
     )
     parser.add_argument("files", nargs="+", help="Files to translate (.md or .txt)")
     parser.add_argument(
+        "--backend",
+        choices=("llamacpp", "deepseek"),
+        default=os.environ.get("LLM_BACKEND", "llamacpp"),
+        help="LLM backend (default: llamacpp)",
+    )
+    parser.add_argument(
         "--host",
         default=None,
-        help=f"DeepSeek base URL (default: {DEFAULT_DEEPSEEK_HOST})",
+        help=f"llama.cpp host or DeepSeek base URL (default: {DEFAULT_HOST})",
     )
     parser.add_argument(
         "--model",
@@ -765,16 +808,30 @@ def main():
         help="Skip CJK punctuation/spacing postprocessing",
     )
     parser.add_argument(
+        "--kill-server",
+        action="store_true",
+        help="Kill llama-server process on interrupt/exit",
+    )
+    parser.add_argument(
         "--debug", action="store_true", help="Show debug info on stderr"
     )
     args = parser.parse_args()
 
     if args.model is None:
-        args.model = os.environ.get("LLM_TRANS_MODEL") or DEFAULT_DEEPSEEK_MODEL
+        args.model = os.environ.get("LLM_TRANS_MODEL") or (
+            DEFAULT_DEEPSEEK_MODEL if args.backend == "deepseek" else DEFAULT_MODEL
+        )
     if args.host is None:
-        args.host = os.environ.get("DEEPSEEK_BASE_URL", DEFAULT_DEEPSEEK_HOST)
-    if not os.environ.get("DEEPSEEK_API_KEY"):
-        parser.error("DEEPSEEK_API_KEY is required for the DeepSeek backend")
+        args.host = (
+            os.environ.get("DEEPSEEK_BASE_URL", DEFAULT_DEEPSEEK_HOST)
+            if args.backend == "deepseek"
+            else DEFAULT_HOST
+        )
+    if args.backend == "deepseek":
+        if not os.environ.get("DEEPSEEK_API_KEY"):
+            parser.error("DEEPSEEK_API_KEY is required for the DeepSeek backend")
+        if is_translategemma(args.model):
+            parser.error("TranslateGemma is only available through llama.cpp")
 
     src_lang_code = parse_lang_input(args.src_lang)
     tgt_lang_code = parse_lang_input(args.tgt_lang)
@@ -786,13 +843,23 @@ def main():
     suffix = args.suffix or f".{tgt_lang_code}"
 
     if args.debug:
-        model_type = "Translation prompt (system + user)"
+        model_type = (
+            "DeepSeek (non-thinking)"
+            if args.backend == "deepseek"
+            else (
+                "TranslateGemma (/completion endpoint)"
+                if is_translategemma(args.model)
+                else "Standard chat (system + user prompt)"
+            )
+        )
+        print(f"Backend: {args.backend}", file=sys.stderr)
         print(f"Host: {args.host}", file=sys.stderr)
         print(f"Model: {args.model}", file=sys.stderr)
         print(f"Model type: {model_type}", file=sys.stderr)
         print(f"Source: {src_lang_code}", file=sys.stderr)
         print(f"Target: {tgt_lang_code} ({lang_label(tgt_lang_code)})", file=sys.stderr)
-        print(f"Prompt: {args.prompt}", file=sys.stderr)
+        if not is_translategemma(args.model):
+            print(f"Prompt: {args.prompt}", file=sys.stderr)
         print(f"Suffix: {suffix}", file=sys.stderr)
 
     error = 0
@@ -820,7 +887,7 @@ def main():
                     src_lang_code,
                     tgt_lang_code,
                     do_postprocess=not args.no_postprocess,
-                    backend="deepseek",
+                    backend=args.backend,
                 )
                 with open(outpath, "w", encoding="utf-8") as f:
                     f.write(result)
@@ -831,6 +898,9 @@ def main():
     except KeyboardInterrupt:
         _INTERRUPTED = True
         error = 1
+    finally:
+        if args.kill_server and args.backend == "llamacpp":
+            _kill_server(args.host)
     sys.exit(error)
 
 
