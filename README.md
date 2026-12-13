@@ -8,8 +8,6 @@ Small LLM prompt tasks behind one dispatcher. Each task talks to a local llama.c
 - Python 3.12+ (managed by uv)
 - A local llama.cpp server, and/or `DEEPSEEK_API_KEY` for DeepSeek models
 
-`llm.sh` resolves its own directory, so it works from any working directory.
-
 ## Usage
 
 ```sh
@@ -32,32 +30,18 @@ llm.sh --prompt <name> [--model <model>] [--host <url>] <text | --stdin>
 | summarize | key points and a short summary |
 | translate | translate text, with auto-detected direction modes |
 
-Arguments after `--prompt` are passed to the task script, so task options work:
-
 ```sh
 llm.sh --prompt translate --style serious "text"
 llm.sh --prompt changelog --range v1.2.0..HEAD --one-line
 git add -p && llm.sh --host http://localhost:8010 --prompt commit --model commit-splitter-4b
 ```
 
-## Standalone script
-
-`mds_trans.sh` takes files instead of text: it picks the language pair
-interactively and writes the result next to each input. Run it directly, or point
-a SendTo shortcut / Thunar custom action at it.
-
 ```sh
-mds_trans.sh                              # menu: backend, model, source and target language
-mds_trans.sh --model=gemma-3-12b-it --source=en --target=zh a.md b.txt
+# translate Markdown/TXT files
+mds_trans.sh
+# translate SRT/VTT subtitles
+subs_trans.sh
 ```
-
-Writes `a.zh.md` next to each input. Markdown structure (code blocks, links,
-frontmatter, placeholders) is preserved; CJK output gets punctuation and spacing
-cleanup. `--backend`, `--model`, `--source`, `--target` and the `LLM_BACKEND`,
-`LLM_TRANS_MODEL`, `LLM_TRANS_SRC`, `LLM_TRANS_TGT` env vars skip the menu. Every
-other argument is treated as a file path, so task flags such as `--concurrency`,
-`--suffix` or `--kill-server` are rejected here — pass them straight to
-`llm.sh --prompt mds-trans` when you need them.
 
 ## Notes
 
