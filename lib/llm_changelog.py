@@ -21,7 +21,7 @@ from llm_utils.llm_common import (
     call_llm_validated,
     emit,
     handle_llm_error,
-    read_stdin,
+    resolve_override_input,
     validate_changelog,
 )
 
@@ -35,8 +35,9 @@ SYSTEM_PROMPT = (
 
 
 def get_log(args) -> str:
-    if args.stdin:
-        return read_stdin(args.silent)
+    override = resolve_override_input(args, silent=args.silent)
+    if override is not None:
+        return override
     cmd = ["git", "log", "--no-merges", "--format=%s"]
     cmd += [args.range] if args.range else ["-n", str(args.limit)]
     p = subprocess.run(cmd, capture_output=True)
@@ -108,7 +109,7 @@ def main():
         handle_llm_error(e, args.silent, host=host)
         sys.exit(1)
 
-    emit(out, trailing_newline=False)
+    emit(out, trailing_newline=False, copy=args.copy)
 
 
 if __name__ == "__main__":

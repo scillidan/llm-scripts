@@ -26,7 +26,7 @@ from llm_utils.llm_common import (
     cosine_similarity,
     emit,
     handle_llm_error,
-    read_stdin,
+    resolve_override_input,
 )
 
 DIFF_KEEP_PREFIXES = (
@@ -54,9 +54,13 @@ def summarize_diff(text: str, limit: int = 2000) -> str:
 
 
 def get_query(args) -> str:
-    if args.stdin:
-        raw = read_stdin(args.silent)
-        return summarize_diff(raw) if ("diff --git " in raw or "@@ " in raw) else raw
+    override = resolve_override_input(args, silent=args.silent)
+    if override is not None:
+        return (
+            summarize_diff(override)
+            if ("diff --git " in override or "@@ " in override)
+            else override
+        )
     p = subprocess.run(
         [
             "git",
@@ -159,7 +163,7 @@ def main():
     if not query.strip():
         if not args.silent:
             print(
-                "Error: No staged changes. Stage something or use --stdin.",
+                "Error: No staged changes. Stage something or use --stdin/--clipboard.",
                 file=sys.stderr,
             )
         sys.exit(1)
@@ -206,7 +210,7 @@ def main():
     lines = []
     for i in ranked[: max(1, args.top_k)]:
         lines.append(f"[{scores[i]:.3f}] {history[i]}" if args.score else history[i])
-    emit("\n".join(lines), trailing_newline=False)
+    emit("\n".join(lines), trailing_newline=False, copy=args.copy)
 
 
 if __name__ == "__main__":

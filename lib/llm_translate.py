@@ -19,12 +19,13 @@
 #
 # Usage:
 #   # Auto mode (detect language, match direction rules)
-#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --input English --output Chinese --style quick --original-text "Alice was beginning to get very tired..."
-#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-12b-it --input English --output Chinese --style serious --original-text "Alice was beginning to get very tired..."
-#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --auto-mode all2zh-cn --auto-mode zh-cn2en "The quick brown fox jumps over the lazy dog."
-#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --auto-mode all2zh-cn --auto-mode zh-cn2en "敏捷的棕色狐狸跳过懒惰的狗。"
-#   echo "..." | uv run llm_translate.py ... --stdin
-#   cat file.txt | uv run llm_translate.py ... --stdin
+#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --input English --output Chinese --style quick --original-text --message "Alice was beginning to get very tired..."
+#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-12b-it --input English --output Chinese --style serious --original-text --message "Alice was beginning to get very tired..."
+#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --auto-mode all2zh-cn --auto-mode zh-cn2en --message "The quick brown fox jumps over the lazy dog."
+#   uv run llm_translate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --auto-mode all2zh-cn --auto-mode zh-cn2en --message "敏捷的棕色狐狸跳过懒惰的狗。"
+#   echo "..." | uv run llm_translate.py ...
+#   cat file.txt | uv run llm_translate.py ...
+#   uv run llm_translate.py --clipboard --copy ...
 #
 # Changelog:
 # - v7: Support the DeepSeek backend via deepseek-* model names.
@@ -61,7 +62,7 @@ from llm_utils.llm_common import (
     format_html,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -248,7 +249,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Translate text using local LLM (llama.cpp server)."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Input text")
     grp = parser.add_mutually_exclusive_group()
     grp.add_argument(
         "--auto-mode",
@@ -284,7 +285,6 @@ def main():
     parser.add_argument(
         "--original-text", action="store_true", help="Append original text"
     )
-    parser.add_argument("text", nargs="*", default="", help="Input text")
 
     args = parser.parse_args()
 
@@ -295,11 +295,7 @@ def main():
             )
         sys.exit(1)
 
-    input_text = ""
-    if args.stdin:
-        input_text = read_stdin(args.silent)
-    elif args.text:
-        input_text = " ".join(args.text)
+    input_text = resolve_input(args, silent=args.silent)
 
     if not input_text:
         if not args.silent:
@@ -366,7 +362,7 @@ def main():
         if args.original_text:
             output += f"\n{input_text}"
 
-    emit(output)
+    emit(output, copy=args.copy)
 
 
 if __name__ == "__main__":

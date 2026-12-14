@@ -14,18 +14,21 @@
 #
 # Usage:
 #   # Check a single sentence with gemma-2b-coedit and default prompt
-#   uv run llm_grammar.py --host http://127.0.0.1:8080 --model gemma-2b-coedit --original-text "The quikc brown fox jumps over the lazey dog"
+#   uv run llm_grammar.py --host http://127.0.0.1:8080 --model gemma-2b-coedit --original-text --message "The quikc brown fox jumps over the lazey dog"
 #
 #   # Use a custom prompt
 #   uv run llm_grammar.py \
 #     --host http://127.0.0.1:8080 \
 #     --model gemma-2b-coedit \
 #     --prompt "You are an editor. Fix grammar and spelling only, no extra comments." \
-#     --input "She dont like apples."
+#     --message "She dont like apples."
 #
 #   # Read from stdin (pipe input)
-#   echo "He go to school every day." | uv run llm_grammar.py --stdin
-#   cat essay.txt | uv run llm_grammar.py --stdin --host http://localhost:8081
+#   echo "He go to school every day." | uv run llm_grammar.py
+#   cat essay.txt | uv run llm_grammar.py --host http://localhost:8081
+#
+#   # Read the latest clipboard text and copy the result back
+#   uv run llm_grammar.py --clipboard --copy
 
 
 import argparse
@@ -40,7 +43,7 @@ from llm_utils.llm_common import (
     format_html,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -56,7 +59,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Grammar check text using local LLM (llama.cpp server)."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Input text to check")
     parser.add_argument(
         "--model", type=str, default=None, help="Model name sent to server (optional)"
     )
@@ -70,24 +73,10 @@ def main():
         "--original-text", action="store_true", help="Append original text"
     )
     parser.add_argument("--html", action="store_true", help="Output in HTML format")
-    parser.add_argument("text", nargs="*", default="", help="Input text to check")
 
     args = parser.parse_args()
 
-    if args.stdin and args.text:
-        if not args.silent:
-            print("Error: Cannot use both stdin and text argument", file=sys.stderr)
-        sys.exit(1)
-
-    if args.stdin:
-        input_text = read_stdin(args.silent)
-    elif args.text:
-        input_text = " ".join(args.text)
-    else:
-        if not args.silent:
-            print("Error: No input text provided", file=sys.stderr)
-        sys.exit(1)
-
+    input_text = resolve_input(args, silent=args.silent)
     text = normalize_text(input_text)
     if not text:
         if not args.silent:
@@ -121,7 +110,7 @@ def main():
         if args.original_text:
             output += f"\n{text}"
 
-    emit(output)
+    emit(output, copy=args.copy)
 
 
 if __name__ == "__main__":

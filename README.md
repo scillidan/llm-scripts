@@ -11,8 +11,10 @@ Small LLM prompt tasks behind one dispatcher. Each task talks to a local llama.c
 ## Usage
 
 ```sh
-llm.sh --prompt <name> [--model <model>] [--host <url>] <text | --stdin>
+llm.sh --prompt <name> [--model <model>] [--host <url>] [--message <text> | --clipboard | --stdin] [--copy] [options...]
 ```
+
+Text input for prompts comes from `--message <text>`, `--clipboard` (the latest clipboard text), or piped stdin (detected automatically for text prompts). `--stdin` is still accepted explicitly and is required for prompts whose default input is git (`commit`, `changelog`, `pr-desc`, `similar-commit`). `--copy` also copies the output to the clipboard. `--` stops `llm.sh` from consuming its own flags; everything after it is passed to the prompt script.
 
 | prompt | does |
 | :- | :- |
@@ -31,9 +33,11 @@ llm.sh --prompt <name> [--model <model>] [--host <url>] <text | --stdin>
 | translate | translate text, with auto-detected direction modes |
 
 ```sh
-llm.sh --prompt translate --style serious "text"
+llm.sh --prompt translate --style serious --message "text"
+llm.sh --prompt grammar --clipboard --copy
 llm.sh --prompt changelog --range v1.2.0..HEAD --one-line
 git add -p && llm.sh --host http://localhost:8010 --prompt commit --model commit-splitter-4b
+git diff --cached | llm.sh --prompt commit --stdin
 ```
 
 ```sh
@@ -45,5 +49,6 @@ subs_trans.sh
 
 ## Notes
 
+- Text prompts take `--message <text>`, `--clipboard`, or piped stdin; bare trailing text arguments are no longer accepted. Use `--` before flags meant for the prompt script itself (for example `--prompt` for a custom `grammar` system prompt). Run `llm.sh --help` for usage and the prompt list.
 - `abbreviate` caches in `cache/llm_abbreviate.txt` (whole `cache/` is gitignored), created on first run from `lib/data/abbreviation.txt`. That file is also your table: edit it directly (`phrase | abbr`, one per line). `--include <file>` replaces it with your own table(s) and turns off cache use; relative paths are relative to `llm.sh`.
 - `similar-commit` uses the embedding server, not the chat server; a plain `--host` is remapped to `--embed-host` for it.

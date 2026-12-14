@@ -13,18 +13,21 @@
 #
 # Usage:
 #   # Get abbreviation for a word or phrase
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat "abbreviation"
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat "application programming interface"
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --message "abbreviation"
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --message "application programming interface"
 #
 #   # Read from stdin (pipe input, one word/phrase per line)
-#   echo "configuration" | uv run llm_abbreviate.py --stdin
-#   cat terms.txt | uv run llm_abbreviate.py --stdin --host http://localhost:8080
+#   echo "configuration" | uv run llm_abbreviate.py
+#   cat terms.txt | uv run llm_abbreviate.py --host http://localhost:8080
+#
+#   # Read the latest clipboard text
+#   uv run llm_abbreviate.py --clipboard
 #
 #   # With cache (persist LLM results for reuse, also read as the user table)
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --save-cache "abbreviation"
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --save-cache --message "abbreviation"
 #
 #   # With user abbreviation table (replaces the default cache-as-table, no caching)
-#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --include my_abbr.txt "provider"
+#   uv run llm_abbreviate.py --host http://127.0.0.1:8080 --model gemma-3-4b-it-qat --include my_abbr.txt --message "provider"
 
 
 import argparse
@@ -43,7 +46,7 @@ from llm_utils.llm_common import (
     format_html,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -98,12 +101,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="Get abbreviation for words/phrases using local LLM with optional table caching."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Word or phrase to abbreviate")
     parser.add_argument(
         "--model", type=str, default=None, help="Model name sent to server (optional)"
-    )
-    parser.add_argument(
-        "text", nargs="*", default="", help="Word or phrase to abbreviate"
     )
     parser.add_argument(
         "--original-text", action="store_true", help="Append original text"
@@ -132,7 +132,9 @@ def main():
 
     host = args.host
 
-    if not args.stdin and not args.text:
+    raw_input = resolve_input(args, silent=args.silent)
+    inputs = [line for line in raw_input.split("\n") if line.strip()]
+    if not inputs:
         if not args.silent:
             print("Error: No input provided", file=sys.stderr)
         sys.exit(1)
@@ -159,13 +161,6 @@ def main():
         if args.save_cache:
             print(f"Cache file: {cache_path}", file=sys.stderr)
             print(f"Cache entries: {len(cache_table)}", file=sys.stderr)
-
-    inputs = []
-    if args.stdin:
-        stdin_text = read_stdin(args.silent)
-        inputs = [line for line in stdin_text.split("\n") if line.strip()]
-    else:
-        inputs = [" ".join(args.text)]
 
     abbreviations = []
     originals = []
@@ -230,7 +225,7 @@ def main():
         if args.original_text:
             output += f"\n{orig_text}"
 
-    emit(output)
+    emit(output, copy=args.copy)
 
 
 if __name__ == "__main__":

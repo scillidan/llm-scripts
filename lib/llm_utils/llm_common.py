@@ -1,6 +1,9 @@
+import argparse
 import json
 import math
 import re
+import shutil
+import subprocess
 import sys
 import io
 import os
@@ -75,8 +78,7 @@ def safe_json_dumps(obj: dict, ensure_ascii: bool = False) -> str:
     return clean_surrogates(s)
 
 
-def read_input_with_encoding(fileobj) -> str:
-    data = fileobj.buffer.read()
+def decode_input_bytes(data: bytes) -> str:
     if not data:
         return ""
     if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
@@ -101,12 +103,207 @@ def read_input_with_encoding(fileobj) -> str:
     return data.decode("latin-1", errors="replace")
 
 
+def read_input_with_encoding(fileobj) -> str:
+    return decode_input_bytes(fileobj.buffer.read())
+
+
+def normalize_input_text(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
 def read_stdin(silent: bool = False) -> str:
     if sys.stdin.isatty():
         if not silent:
             print("Error: No input piped to stdin", file=sys.stderr)
         sys.exit(1)
-    return read_input_with_encoding(sys.stdin).rstrip("\r\n")
+    return normalize_input_text(read_input_with_encoding(sys.stdin))
+
+
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+
+
+def _win_clipboard_api():
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.GetClipboardData.argtypes = [wintypes.UINT]
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.restype = wintypes.HGLOBAL
+    return ctypes, user32, kernel32
+
+
+def _win_open_clipboard(user32):
+    import ctypes
+
+    # Other apps can hold the clipboard open briefly; retry instead of failing.
+    for _ in range(30):
+        if user32.OpenClipboard(None):
+            return
+        time.sleep(0.1)
+    raise RuntimeError(f"Could not open clipboard (error {ctypes.get_last_error()})")
+
+
+def _read_clipboard_windows() -> str:
+    ctypes, user32, kernel32 = _win_clipboard_api()
+    _win_open_clipboard(user32)
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            raise RuntimeError("Clipboard has no text")
+        ptr = kernel32.GlobalLock(handle)
+        if not ptr:
+            raise RuntimeError("Could not access clipboard data")
+        try:
+            return ctypes.wstring_at(ptr)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def _write_clipboard_windows(text: str) -> None:
+    ctypes, user32, kernel32 = _win_clipboard_api()
+    data = text.encode("utf-16-le") + b"\x00\x00"
+    hglobal = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+    if not hglobal:
+        raise RuntimeError("Could not allocate clipboard memory")
+    try:
+        ptr = kernel32.GlobalLock(hglobal)
+        if not ptr:
+            raise RuntimeError("Could not lock clipboard memory")
+        try:
+            ctypes.memmove(ptr, data, len(data))
+        finally:
+            kernel32.GlobalUnlock(hglobal)
+        _win_open_clipboard(user32)
+        try:
+            if not user32.EmptyClipboard():
+                raise RuntimeError(
+                    f"Could not clear clipboard (error {ctypes.get_last_error()})"
+                )
+            if not user32.SetClipboardData(CF_UNICODETEXT, hglobal):
+                raise RuntimeError(
+                    f"Could not write clipboard (error {ctypes.get_last_error()})"
+                )
+            hglobal = None  # clipboard now owns the handle
+        finally:
+            user32.CloseClipboard()
+    finally:
+        if hglobal:
+            kernel32.GlobalFree(hglobal)
+
+
+def _clipboard_commands():
+    if sys.platform == "darwin":
+        return ["pbpaste"], ["pbcopy"]
+    candidates = (
+        (["wl-paste", "--no-newline"], ["wl-copy"]),
+        (
+            ["xclip", "-o", "-selection", "clipboard"],
+            ["xclip", "-i", "-selection", "clipboard"],
+        ),
+        (
+            ["xsel", "--clipboard", "--output"],
+            ["xsel", "--clipboard", "--input"],
+        ),
+    )
+    for read_cmd, write_cmd in candidates:
+        if shutil.which(read_cmd[0]) and shutil.which(write_cmd[0]):
+            return read_cmd, write_cmd
+    raise RuntimeError("No clipboard tool found (need wl-clipboard, xclip, or xsel)")
+
+
+def _run_clipboard_command(cmd, input_bytes=None) -> bytes:
+    p = subprocess.run(cmd, input=input_bytes, capture_output=True)
+    if p.returncode:
+        err = p.stderr.decode("utf-8", "replace").strip()
+        raise RuntimeError(err or f"{cmd[0]} failed")
+    return p.stdout
+
+
+def _read_clipboard_os() -> str:
+    if sys.platform == "win32":
+        return _read_clipboard_windows()
+    read_cmd, _ = _clipboard_commands()
+    return decode_input_bytes(_run_clipboard_command(read_cmd))
+
+
+def read_clipboard(silent: bool = False) -> str:
+    try:
+        return normalize_input_text(_read_clipboard_os())
+    except Exception as e:
+        if not silent:
+            print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def copy_to_clipboard(text: str) -> None:
+    try:
+        if sys.platform == "win32":
+            _write_clipboard_windows(text)
+        else:
+            _, write_cmd = _clipboard_commands()
+            _run_clipboard_command(write_cmd, text.encode("utf-8"))
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+def _fail_input(msg: str, silent: bool, code: int = 1):
+    if not silent:
+        print(f"Error: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def resolve_input(args, *, silent: bool = False, auto_stdin: bool = True) -> str:
+    sources = []
+    if getattr(args, "message", None) is not None:
+        sources.append("--message")
+    if args.clipboard:
+        sources.append("--clipboard")
+    if args.stdin:
+        sources.append("--stdin")
+    if len(sources) > 1:
+        _fail_input(f"Cannot combine {' and '.join(sources)}", silent, 2)
+    if args.clipboard:
+        return read_clipboard(silent)
+    if args.stdin:
+        return read_stdin(silent)
+    if getattr(args, "message", None) is not None:
+        return normalize_input_text(args.message)
+    if auto_stdin and not sys.stdin.isatty():
+        return read_stdin(silent)
+    _fail_input(
+        "No input provided (use --message, --clipboard, or pipe stdin)", silent, 1
+    )
+
+
+def resolve_override_input(args, *, silent: bool = False) -> Optional[str]:
+    if args.clipboard and args.stdin:
+        _fail_input("Cannot combine --clipboard and --stdin", silent, 2)
+    if args.clipboard:
+        return read_clipboard(silent)
+    if args.stdin:
+        return read_stdin(silent)
+    return None
 
 
 def call_llamacpp(
@@ -316,7 +513,9 @@ def format_html(main_text: str, original: Optional[str] = None) -> str:
     return "".join(parts)
 
 
-def emit(text: str, utf16: bool = False, trailing_newline: bool = True):
+def emit(
+    text: str, utf16: bool = False, trailing_newline: bool = True, copy: bool = False
+):
     """Print text. trailing_newline=False gives strictly zero trailing bytes (for | clip)."""
     if utf16:
         sys.stdout.buffer.write(text.encode("utf-16", errors="replace"))
@@ -324,9 +523,17 @@ def emit(text: str, utf16: bool = False, trailing_newline: bool = True):
     else:
         sys.stdout.write(text + ("\n" if trailing_newline else ""))
         sys.stdout.flush()
+    if copy:
+        copy_to_clipboard(text)
 
 
-def add_common_cli(parser, host: Optional[str] = None):
+def add_common_cli(
+    parser,
+    host: Optional[str] = None,
+    *,
+    text_input: bool = False,
+    message_help: str = "Input text",
+):
     parser.add_argument(
         "--host",
         type=str,
@@ -336,7 +543,21 @@ def add_common_cli(parser, host: Optional[str] = None):
     parser.add_argument(
         "--timeout", type=int, default=60, help="Request timeout in seconds"
     )
-    parser.add_argument("--stdin", action="store_true", help="Read input from stdin")
+    if text_input:
+        parser.add_argument(
+            "--message", metavar="TEXT", default=None, help=message_help
+        )
+        parser.add_argument("--stdin", action="store_true", help=argparse.SUPPRESS)
+    else:
+        parser.add_argument(
+            "--stdin", action="store_true", help="Read input from stdin"
+        )
+    parser.add_argument(
+        "--clipboard", action="store_true", help="Read input from the clipboard"
+    )
+    parser.add_argument(
+        "--copy", action="store_true", help="Copy output to the clipboard"
+    )
     parser.add_argument(
         "--debug", action="store_true", help="Show debug info on stderr"
     )

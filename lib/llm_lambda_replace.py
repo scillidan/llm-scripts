@@ -12,9 +12,10 @@
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).
 #
 # Usage:
-#   uv run llm_lambda_replace.py --host http://127.0.0.1:8080 "change 'foo' to 'bar'"
-#   uv run llm_lambda_replace.py --model deepseek-flash "change 'foo' to 'bar'"
-#   echo "replace hello with world" | uv run llm_lambda_replace.py --stdin
+#   uv run llm_lambda_replace.py --host http://127.0.0.1:8080 --message "change 'foo' to 'bar'"
+#   uv run llm_lambda_replace.py --model deepseek-flash --message "change 'foo' to 'bar'"
+#   echo "replace hello with world" | uv run llm_lambda_replace.py
+#   uv run llm_lambda_replace.py --clipboard --copy
 
 
 import argparse
@@ -28,7 +29,7 @@ from llm_utils.llm_common import (
     emit,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -51,31 +52,17 @@ def main():
     parser = argparse.ArgumentParser(
         description="Convert string replacement examples into lambda replace expressions."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Input example string")
     parser.add_argument(
         "--model",
         type=str,
         default=DEFAULT_MODEL,
         help=f"Model name (default: {DEFAULT_MODEL})",
     )
-    parser.add_argument("text", nargs="*", default="", help="Input example string")
 
     args = parser.parse_args()
 
-    if args.stdin and args.text:
-        if not args.silent:
-            print("Error: Cannot use both stdin and text argument", file=sys.stderr)
-        sys.exit(1)
-
-    if args.stdin:
-        input_text = read_stdin(args.silent)
-    elif args.text:
-        input_text = " ".join(args.text)
-    else:
-        if not args.silent:
-            print("Error: No input provided", file=sys.stderr)
-        sys.exit(1)
-
+    input_text = resolve_input(args, silent=args.silent)
     text = normalize_text(input_text)
     if not text:
         if not args.silent:
@@ -104,7 +91,7 @@ def main():
         sys.exit(1)
 
     result = result.strip().strip("` ")
-    emit(result)
+    emit(result, copy=args.copy)
 
 
 if __name__ == "__main__":

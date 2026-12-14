@@ -1,7 +1,30 @@
 #!/bin/bash
-# llm.sh --prompt <name> [--model <model>] [--host <host>] [--include <file>]... <input...>
+# llm.sh --prompt <name> [--model <model>] [--host <host>] [--include <file>]... [options...] [-- args...]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+print_help() {
+	cat <<'EOF'
+usage: llm.sh --prompt <name> [--model <model>] [--host <host>] [--include <file>]... [options...] [-- args...]
+       Text input: --message <text>, --clipboard, or piped stdin (use --stdin for git-based prompts).
+       Output: --copy also copies the result to the clipboard.
+       -- ends llm.sh option parsing; remaining arguments go to the prompt script.
+
+prompts:
+EOF
+	local f name
+	for f in "$SCRIPT_DIR"/lib/llm_*.py; do
+		name="${f##*/}"
+		name="${name#llm_}"
+		name="${name%.py}"
+		echo "  ${name//_/-}"
+	done
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+	print_help
+	exit 0
+fi
 
 host="${LLM_HOST:-}"
 host_explicit=0
@@ -40,6 +63,11 @@ while (($#)); do
 		# there yields /c/... which Python cannot open.
 		include_args+=(--include "$(realpath -m -- "$SCRIPT_DIR/$2")"); shift 2
 		;;
+	--)
+		shift
+		input+=("$@")
+		break
+		;;
 	*)
 		input+=("$1"); shift
 		;;
@@ -47,7 +75,7 @@ while (($#)); do
 done
 
 [[ -n "$prompt" ]] || {
-	echo "usage: llm.sh --prompt <name> [--model <model>] [--host <host>] [--include <file>]... <input...>" >&2
+	print_help >&2
 	exit 2
 }
 

@@ -13,9 +13,10 @@
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).
 #
 # Usage:
-#   uv run llm_explain.py --host http://127.0.0.1:8080 "recursion"
-#   uv run llm_explain.py --model deepseek-flash "recursion"
-#   echo "closures in JavaScript" | uv run llm_explain.py --stdin
+#   uv run llm_explain.py --host http://127.0.0.1:8080 --message "recursion"
+#   uv run llm_explain.py --model deepseek-flash --message "recursion"
+#   echo "closures in JavaScript" | uv run llm_explain.py
+#   uv run llm_explain.py --clipboard --copy
 
 
 import argparse
@@ -30,7 +31,7 @@ from llm_utils.llm_common import (
     format_html,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -47,7 +48,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Explain concepts in simple terms using local LLM."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Concept to explain")
     parser.add_argument(
         "--model",
         type=str,
@@ -58,24 +59,10 @@ def main():
         "--original-text", action="store_true", help="Append original text"
     )
     parser.add_argument("--html", action="store_true", help="Output in HTML format")
-    parser.add_argument("text", nargs="*", default="", help="Concept to explain")
 
     args = parser.parse_args()
 
-    if args.stdin and args.text:
-        if not args.silent:
-            print("Error: Cannot use both stdin and text argument", file=sys.stderr)
-        sys.exit(1)
-
-    if args.stdin:
-        input_text = read_stdin(args.silent)
-    elif args.text:
-        input_text = " ".join(args.text)
-    else:
-        if not args.silent:
-            print("Error: No input provided", file=sys.stderr)
-        sys.exit(1)
-
+    input_text = resolve_input(args, silent=args.silent)
     text = normalize_text(input_text)
     if not text:
         if not args.silent:
@@ -109,7 +96,7 @@ def main():
         if args.original_text:
             output += f"\n{text}"
 
-    emit(output)
+    emit(output, copy=args.copy)
 
 
 if __name__ == "__main__":

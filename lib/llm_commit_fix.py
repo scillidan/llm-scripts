@@ -4,8 +4,9 @@
 # ///
 
 # llm_commit_fix - Normalize a hand-written commit message. Print only, never commits.
-#   echo "fixed the bug" | uv run llm_commit_fix.py --stdin
-#   llm.sh --prompt commit-fix --model commit "update readme"
+#   echo "fixed the bug" | uv run llm_commit_fix.py
+#   llm.sh --prompt commit-fix --model commit --message "update readme"
+#   llm.sh --prompt commit-fix --clipboard --copy
 
 import argparse
 import sys
@@ -19,7 +20,7 @@ from llm_utils.llm_common import (
     emit,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
     validate_commit_message,
 )
 
@@ -38,16 +39,11 @@ def main():
     parser = argparse.ArgumentParser(
         description="Normalize a commit message into Conventional Commits (print only)."
     )
-    add_common_cli(parser)
+    add_common_cli(parser, text_input=True, message_help="Hand-written commit message")
     parser.add_argument("--model", default="commit", help="llama-swap alias")
-    parser.add_argument("text", nargs="*", default="", help="Hand-written message")
     args = parser.parse_args()
 
-    if args.stdin and args.text:
-        if not args.silent:
-            print("Error: Cannot use both stdin and text argument", file=sys.stderr)
-        sys.exit(1)
-    raw = read_stdin(args.silent) if args.stdin else " ".join(args.text)
+    raw = resolve_input(args, silent=args.silent)
     text = normalize_text(raw)
     if not text:
         if not args.silent:
@@ -76,7 +72,7 @@ def main():
         handle_llm_error(e, args.silent, host=host)
         sys.exit(1)
 
-    emit(msg, trailing_newline=False)
+    emit(msg, trailing_newline=False, copy=args.copy)
 
 
 if __name__ == "__main__":

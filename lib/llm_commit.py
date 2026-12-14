@@ -4,9 +4,10 @@
 # ///
 
 # llm_commit - Print a Conventional Commits message from a git diff. Never commits.
-#   llm.sh --prompt commit --model commit | clip
+#   llm.sh --prompt commit --model commit --copy
 #   git diff --cached | uv run llm_commit.py --stdin
 #   uv run llm_commit.py --from head --exclude '*.lock'
+#   uv run llm_commit.py --clipboard
 
 import argparse
 import subprocess
@@ -22,7 +23,7 @@ from llm_utils.llm_common import (
     clean_surrogates,
     emit,
     handle_llm_error,
-    read_stdin,
+    resolve_override_input,
     validate_commit_message,
 )
 
@@ -40,8 +41,9 @@ MAX_DIFF_CHARS = 12000
 
 
 def get_diff(args) -> str:
-    if args.stdin:
-        return read_stdin(args.silent)
+    override = resolve_override_input(args, silent=args.silent)
+    if override is not None:
+        return override
     cmd = [
         "git",
         "-c",
@@ -134,7 +136,7 @@ def main():
         handle_llm_error(e, args.silent, host=host)
         sys.exit(1)
 
-    emit(msg, trailing_newline=False)
+    emit(msg, trailing_newline=False, copy=args.copy)
 
 
 if __name__ == "__main__":

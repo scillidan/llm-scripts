@@ -13,9 +13,10 @@
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).
 #
 # Usage:
-#   uv run llm_summarize.py --host http://127.0.0.1:8080 --model gemma-3-12b-it "Long text here..."
-#   uv run llm_summarize.py --model deepseek-flash "Long text here..."
-#   cat article.txt | uv run llm_summarize.py --stdin
+#   uv run llm_summarize.py --host http://127.0.0.1:8080 --model gemma-3-12b-it --message "Long text here..."
+#   uv run llm_summarize.py --model deepseek-flash --message "Long text here..."
+#   cat article.txt | uv run llm_summarize.py
+#   uv run llm_summarize.py --clipboard --copy
 
 
 import argparse
@@ -30,7 +31,7 @@ from llm_utils.llm_common import (
     format_html,
     handle_llm_error,
     normalize_text,
-    read_stdin,
+    resolve_input,
 )
 
 
@@ -46,7 +47,12 @@ DEFAULT_MODEL = "gemma-3-12b-it"
 
 def main():
     parser = argparse.ArgumentParser(description="Summarize text using local LLM.")
-    add_common_cli(parser, host=DEFAULT_HOST)
+    add_common_cli(
+        parser,
+        host=DEFAULT_HOST,
+        text_input=True,
+        message_help="Input text to summarize",
+    )
     parser.add_argument(
         "--model",
         type=str,
@@ -57,24 +63,10 @@ def main():
         "--original-text", action="store_true", help="Append original text"
     )
     parser.add_argument("--html", action="store_true", help="Output in HTML format")
-    parser.add_argument("text", nargs="*", default="", help="Input text to summarize")
 
     args = parser.parse_args()
 
-    if args.stdin and args.text:
-        if not args.silent:
-            print("Error: Cannot use both stdin and text argument", file=sys.stderr)
-        sys.exit(1)
-
-    if args.stdin:
-        input_text = read_stdin(args.silent)
-    elif args.text:
-        input_text = " ".join(args.text)
-    else:
-        if not args.silent:
-            print("Error: No input provided", file=sys.stderr)
-        sys.exit(1)
-
+    input_text = resolve_input(args, silent=args.silent)
     text = normalize_text(input_text)
     if not text:
         if not args.silent:
@@ -108,7 +100,7 @@ def main():
         if args.original_text:
             output += f"\n{text}"
 
-    emit(output)
+    emit(output, copy=args.copy)
 
 
 if __name__ == "__main__":
