@@ -7,7 +7,7 @@
 
 # llm_summarize - Extract key points and create a concise summary via llama.cpp server or DeepSeek
 # Refer to https://hub.anythingllm.com/i/slash-command/9GDmgLeq0kggTpj6K38U
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: gemma-3-12b-it, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).

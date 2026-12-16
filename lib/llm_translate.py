@@ -9,7 +9,7 @@
 
 # llm_trans - LLM translator via llama.cpp server or DeepSeek
 # Inspired by https://ollama.com/zongwei/gemma3-translator:4b
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models:
 #   https://huggingface.co/unsloth/gemma-3-4b-it-qat-GGUF

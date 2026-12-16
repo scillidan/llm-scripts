@@ -6,7 +6,7 @@
 # ///
 
 # llm_abbr - LLM abbreviation generator via llama.cpp server or DeepSeek
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: https://huggingface.co/unsloth/gemma-3-4b-it-qat-GGUF, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).

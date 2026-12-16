@@ -7,7 +7,7 @@
 
 # llm_grammar - LLM grammar checker via llama.cpp server or DeepSeek
 # Inspired by https://ollama.com/gnokit/improve-grammar
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: https://huggingface.co/gnokit/gemma_2b_coedit, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).

@@ -6,7 +6,7 @@
 # ///
 
 # llm_lambda_replace - Convert string replacement examples into Python lambda expressions via llama.cpp server or DeepSeek
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: gemma-3-4b-it-qat, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).

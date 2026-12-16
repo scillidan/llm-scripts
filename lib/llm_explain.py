@@ -7,7 +7,7 @@
 
 # llm_explain - Explain concepts in simple terms via llama.cpp server or DeepSeek
 # Refer to https://hub.anythingllm.com/i/slash-command/FeHxRthrf5kmUaS6ZzZg
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: gemma-3-4b-it-qat, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).

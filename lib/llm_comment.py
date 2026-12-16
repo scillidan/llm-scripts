@@ -6,7 +6,7 @@
 # ///
 
 # llm_comment - Generate line-by-line comments for code via llama.cpp server or DeepSeek
-# Authors: GLM-5.1🧙‍♂️, scillidan🤡
+# Authors: GLM-5.1🧙, scillidan🤡
 #
 # Tested models: mistral-7b-instruct-v0.3, deepseek-flash
 # Model names starting with deepseek- use the DeepSeek API (DEEPSEEK_API_KEY required).
