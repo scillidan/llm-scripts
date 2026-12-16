@@ -681,7 +681,8 @@ def validate_commit_message(raw: str) -> Optional[str]:
     subject = lines[0].strip()
     if len(subject) > 80 or not _COMMIT_SUBJECT_RE.fullmatch(subject):
         return None
-    body = [ln.rstrip() for ln in lines[1:] if ln.strip()][:3]
+    body = [ln.rstrip() for ln in lines[1:]
+        if ln.strip().startswith("- ")][:3]
     return "\n".join([subject, "", *body]).rstrip() if body else subject
 
 
