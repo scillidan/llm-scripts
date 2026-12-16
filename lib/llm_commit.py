@@ -27,14 +27,11 @@ from llm_utils.llm_common import (
     validate_commit_message,
 )
 
-SYSTEM_PROMPT = (
-    "You write git commit messages from a unified diff.\n"
-    "Follow Conventional Commits: `type(scope): imperative summary` <= 80 chars,\n"
-    "blank line, then 0-3 short bullets for non-trivial changes.\n"
-    "type is one of feat/fix/refactor/docs/test/chore/perf/build/ci/style/revert.\n"
-    "Describe WHAT changed and WHY. No fences, no preamble, no explanation.\n"
-    "Output ONLY the commit message."
+
+COMMITCRAFT_USER_PREFIX = (
+    "Synthesize a Conventional Commit message for this git diff:\n"
 )
+SYSTEM_PROMPT = "Output ONLY the commit message with zero conversational preamble."
 
 MAX_TOKENS = 256
 MAX_DIFF_CHARS = 12000
