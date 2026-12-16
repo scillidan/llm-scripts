@@ -372,7 +372,7 @@ def call_deepseek(
         raise RuntimeError("DEEPSEEK_API_KEY is not set")
 
     base_url = (
-        host or os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
+        os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
     ).rstrip("/")
     messages = []
     if system_prompt:
