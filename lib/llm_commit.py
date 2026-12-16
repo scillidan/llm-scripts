@@ -117,7 +117,7 @@ def main():
 
     try:
         msg = call_llm_validated(
-            diff,
+            COMMITCRAFT_USER_PREFIX + diff,
             args.model,
             host,
             args.timeout,
