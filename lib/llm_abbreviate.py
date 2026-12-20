@@ -127,8 +127,18 @@ def main():
         default=None,
         help=f"Cache file path (default: <script_dir>/{CACHE_DIR.name}/{CACHE_FILE})",
     )
+    parser.add_argument(
+        "--character-length",
+        "-len",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Exact abbreviation length in characters (e.g. -len 3)",
+    )
 
     args = parser.parse_args()
+    if args.character_length is not None and args.character_length < 1:
+        parser.error("--character-length must be a positive integer")
 
     host = args.host
 
@@ -162,6 +172,13 @@ def main():
             print(f"Cache file: {cache_path}", file=sys.stderr)
             print(f"Cache entries: {len(cache_table)}", file=sys.stderr)
 
+    system_prompt = DEFAULT_ABBR_PROMPT
+    if args.character_length:
+        system_prompt = (
+            DEFAULT_ABBR_PROMPT
+            + f" The abbreviation must be {args.character_length} characters long."
+        )
+
     abbreviations = []
     originals = []
 
@@ -171,34 +188,62 @@ def main():
             continue
 
         abbr = None
+        length = args.character_length
 
-        if normalized in include_table:
+        def matches_length(value: str) -> bool:
+            return not length or len(value) == length
+
+        if normalized in include_table and matches_length(include_table[normalized]):
             abbr = include_table[normalized]
-        elif args.save_cache and normalized in cache_table:
+        elif (
+            args.save_cache
+            and normalized in cache_table
+            and matches_length(cache_table[normalized])
+        ):
             abbr = cache_table[normalized]
 
         if not abbr:
             if args.debug:
                 print(f"Asking LLM: '{normalized}'", file=sys.stderr)
-            try:
-                abbr = call_llm_retry(
-                    normalized,
-                    args.model,
-                    host,
-                    args.timeout,
-                    system_prompt=DEFAULT_ABBR_PROMPT,
-                    temperature=0.1,
-                    max_tokens=50,
-                )
-            except Exception as e:
-                handle_llm_error(e, args.silent, host=host)
-                sys.exit(1)
+            for attempt in range(3 if length else 1):
+                prompt = system_prompt
+                if attempt:
+                    prompt += (
+                        f" Your previous answer '{abbr}' was {len(abbr)} characters;"
+                        f" reply with exactly {length} characters."
+                    )
+                try:
+                    abbr = call_llm_retry(
+                        normalized,
+                        args.model,
+                        host,
+                        args.timeout,
+                        system_prompt=prompt,
+                        temperature=0.1,
+                        max_tokens=50,
+                    )
+                except Exception as e:
+                    handle_llm_error(e, args.silent, host=host)
+                    sys.exit(1)
 
-            abbr = abbr.strip("\"'.,;: ").lower()
+                abbr = abbr.strip("\"'.,;: ").lower()
+                if matches_length(abbr):
+                    break
 
-            if abbr and args.save_cache:
+            if abbr and matches_length(abbr) and args.save_cache:
                 save_to_cache(cache_path, normalized, abbr)
                 cache_table[normalized] = abbr
+
+        if abbr and length and len(abbr) > length:
+            abbr = abbr[:length]
+        if abbr and length and len(abbr) < length:
+            if not args.silent:
+                print(
+                    f"Warning: Could not produce a {length}-character abbreviation"
+                    f" for '{input_text}' (got '{abbr}')",
+                    file=sys.stderr,
+                )
+            abbr = None
 
         if abbr:
             abbreviations.append(abbr)
