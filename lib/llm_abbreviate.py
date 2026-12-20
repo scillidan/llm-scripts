@@ -64,7 +64,7 @@ DEFAULT_INCLUDE = Path(__file__).parent / "data" / "abbreviation.txt"
 
 def parse_pipe_table(filepath: str) -> dict:
     table = {}
-    resolved = os.path.expanduser(filepath)
+    resolved = os.path.expanduser(os.path.expandvars(filepath))
     if not os.path.isabs(resolved):
         resolved = os.path.join(os.getcwd(), resolved)
     if not os.path.exists(resolved):

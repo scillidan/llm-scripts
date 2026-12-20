@@ -61,7 +61,14 @@ while (($#)); do
 		# Relative to this script, so it works from any cwd. Prepend
 		# SCRIPT_DIR (a Windows path) rather than cd into it: realpath
 		# there yields /c/... which Python cannot open.
-		include_args+=(--include "$(realpath -m -- "$SCRIPT_DIR/$2")"); shift 2
+		# Absolute, ~ and env-var paths are left for Python to expand.
+		case "$2" in
+		[A-Za-z]:* | /* | '~'* | '$'* | '%'*)
+			include_args+=(--include "$2") ;;
+		*)
+			include_args+=(--include "$(realpath -m -- "$SCRIPT_DIR/$2")") ;;
+		esac
+		shift 2
 		;;
 	--)
 		shift
