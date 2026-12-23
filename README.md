@@ -1,12 +1,12 @@
 # llm-scripts
 
-Small LLM prompt tasks behind one dispatcher. Each task talks to a local llama.cpp server or, for `deepseek-*` model names, the DeepSeek API.
+Small LLM prompt tasks behind one dispatcher. Each task talks to a local llama.cpp server, or for `deepseek-*` / Kimi model names the DeepSeek API / Kimi Code (OpenAI-compatible) API. The Kimi default model is `kimi-k3.2-flash` (sent to Kimi Code as `k3.2-flash`). Kimi K3.2 Flash always runs with thinking enabled and `high` reasoning effort; temperature/max_tokens are left to server defaults.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) — runs the PEP 723 scripts and installs `requests` per script on first use
 - Python 3.12+ (managed by uv)
-- A local llama.cpp server, and/or `DEEPSEEK_API_KEY` for DeepSeek models
+- A local llama.cpp server, `DEEPSEEK_API_KEY` for DeepSeek models, and/or `KIMI_API_KEY` for Kimi models
 
 ## Usage
 

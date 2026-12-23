@@ -53,7 +53,14 @@ import subprocess
 
 import requests
 
-from llm_utils.llm_common import call_deepseek, call_llamacpp, normalize_text
+from llm_utils.llm_common import (
+    DEFAULT_KIMI_HOST,
+    KIMI_DEFAULT_MODEL,
+    call_deepseek,
+    call_kimi,
+    call_llamacpp,
+    normalize_text,
+)
 
 from langdetect import detect, DetectorFactory
 from iso639 import Lang
@@ -457,8 +464,6 @@ DEFAULT_DEEPSEEK_HOST = "https://api.deepseek.com"
 DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 DEFAULT_HOST = "http://127.0.0.1:8010"
 DEFAULT_MODEL = "gemma-3-12b-it"
-DEFAULT_DEEPSEEK_HOST = "https://api.deepseek.com"
-DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 DEFAULT_CONCURRENCY = 3
 DEFAULT_TIMEOUT = 120
 MAX_RETRIES = 3
@@ -555,20 +560,27 @@ def _call_standard(
     last_err = None
     for attempt, delay_s in enumerate(RETRY_DELAYS, 1):
         try:
-            call = call_deepseek if backend == "deepseek" else call_llamacpp
-            raw = call(
-                prompt,
-                model,
-                host,
-                timeout,
-                system_prompt=system_prompt,
-                temperature=0.2,
-                max_tokens=None if backend == "deepseek" else max_tokens,
-            )
+            if backend == "kimi":
+                raw = call_kimi(
+                    prompt, model, host, timeout, system_prompt=system_prompt
+                )
+            else:
+                call = call_deepseek if backend == "deepseek" else call_llamacpp
+                raw = call(
+                    prompt,
+                    model,
+                    host,
+                    timeout,
+                    system_prompt=system_prompt,
+                    temperature=0.2,
+                    max_tokens=None if backend == "deepseek" else max_tokens,
+                )
             return normalize_text(raw) if raw else ""
         except Exception as e:
             last_err = e
-            if backend == "deepseek" and isinstance(e, requests.exceptions.HTTPError):
+            if backend in ("deepseek", "kimi") and isinstance(
+                e, requests.exceptions.HTTPError
+            ):
                 status = e.response.status_code if e.response is not None else None
                 if status and 400 <= status < 500 and status != 429:
                     raise
@@ -594,6 +606,8 @@ def translate_segments(
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     use_tgemma = is_translategemma(model)
+    use_api = backend in ("deepseek", "kimi")
+    provider = "Kimi" if backend == "kimi" else "DeepSeek"
     total = len(segments)
     results = [None] * total
     done = 0
@@ -615,7 +629,7 @@ def translate_segments(
             .replace("{src_lang}", src_label)
             .replace("{tgt_lang}", tgt_label)
         )
-        if backend == "deepseek":
+        if use_api:
             system += (
                 "\n4. Preserve placeholders such as <<<CODE_100>>> exactly, "
                 "including their names, numbers, and brackets."
@@ -631,12 +645,12 @@ def translate_segments(
             result = _call_standard(
                 prompt, system, model, host, timeout, backend=backend
             )
-            if backend == "deepseek":
+            if use_api:
                 expected = sorted(PH_RE.findall(text))
                 actual = sorted(PH_RE.findall(result))
                 if actual != expected:
                     raise RuntimeError(
-                        "DeepSeek did not preserve Markdown placeholders"
+                        f"{provider} did not preserve Markdown placeholders"
                     )
             return idx, result
 
@@ -653,9 +667,9 @@ def translate_segments(
                     idx = futures[future]
                     results[idx] = segments[idx]
                     print(f"\n  Warning: segment {idx} failed: {e}", file=sys.stderr)
-                    if backend == "deepseek":
+                    if use_api:
                         fatal_error = RuntimeError(
-                            f"DeepSeek segment {idx} failed; no output written: {e}"
+                            f"{provider} segment {idx} failed; no output written: {e}"
                         )
                         break
                 if fatal_error:
@@ -748,19 +762,19 @@ def main():
 
     signal.signal(signal.SIGINT, _signal_handler)
     parser = argparse.ArgumentParser(
-        description="Translate Markdown/TXT files via llama.cpp or DeepSeek"
+        description="Translate Markdown/TXT files via llama.cpp, DeepSeek, or Kimi"
     )
     parser.add_argument("files", nargs="+", help="Files to translate (.md or .txt)")
     parser.add_argument(
         "--backend",
-        choices=("llamacpp", "deepseek"),
+        choices=("llamacpp", "deepseek", "kimi"),
         default=os.environ.get("LLM_BACKEND", "llamacpp"),
         help="LLM backend (default: llamacpp)",
     )
     parser.add_argument(
         "--host",
         default=None,
-        help=f"llama.cpp host or DeepSeek base URL (default: {DEFAULT_HOST})",
+        help=f"llama.cpp host or DeepSeek/Kimi base URL (default: {DEFAULT_HOST})",
     )
     parser.add_argument(
         "--model",
@@ -818,20 +832,26 @@ def main():
     args = parser.parse_args()
 
     if args.model is None:
-        args.model = os.environ.get("LLM_TRANS_MODEL") or (
-            DEFAULT_DEEPSEEK_MODEL if args.backend == "deepseek" else DEFAULT_MODEL
-        )
+        if args.backend == "deepseek":
+            default_model = DEFAULT_DEEPSEEK_MODEL
+        elif args.backend == "kimi":
+            default_model = KIMI_DEFAULT_MODEL
+        else:
+            default_model = DEFAULT_MODEL
+        args.model = os.environ.get("LLM_TRANS_MODEL") or default_model
     if args.host is None:
-        args.host = (
-            os.environ.get("DEEPSEEK_BASE_URL", DEFAULT_DEEPSEEK_HOST)
-            if args.backend == "deepseek"
-            else DEFAULT_HOST
-        )
-    if args.backend == "deepseek":
-        if not os.environ.get("DEEPSEEK_API_KEY"):
-            parser.error("DEEPSEEK_API_KEY is required for the DeepSeek backend")
-        if is_translategemma(args.model):
-            parser.error("TranslateGemma is only available through llama.cpp")
+        if args.backend == "deepseek":
+            args.host = os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
+        elif args.backend == "kimi":
+            args.host = os.environ.get("KIMI_BASE_URL") or DEFAULT_KIMI_HOST
+        else:
+            args.host = DEFAULT_HOST
+    if args.backend == "deepseek" and not os.environ.get("DEEPSEEK_API_KEY"):
+        parser.error("DEEPSEEK_API_KEY is required for the DeepSeek backend")
+    if args.backend == "kimi" and not os.environ.get("KIMI_API_KEY"):
+        parser.error("KIMI_API_KEY is required for the Kimi backend")
+    if args.backend in ("deepseek", "kimi") and is_translategemma(args.model):
+        parser.error("TranslateGemma is only available through llama.cpp")
 
     src_lang_code = parse_lang_input(args.src_lang)
     tgt_lang_code = parse_lang_input(args.tgt_lang)
@@ -843,15 +863,16 @@ def main():
     suffix = args.suffix or f".{tgt_lang_code}"
 
     if args.debug:
-        model_type = (
-            "DeepSeek (non-thinking)"
-            if args.backend == "deepseek"
-            else (
+        if args.backend == "deepseek":
+            model_type = "DeepSeek (non-thinking)"
+        elif args.backend == "kimi":
+            model_type = "Kimi (thinking enabled)"
+        else:
+            model_type = (
                 "TranslateGemma (/completion endpoint)"
                 if is_translategemma(args.model)
                 else "Standard chat (system + user prompt)"
             )
-        )
         print(f"Backend: {args.backend}", file=sys.stderr)
         print(f"Host: {args.host}", file=sys.stderr)
         print(f"Model: {args.model}", file=sys.stderr)

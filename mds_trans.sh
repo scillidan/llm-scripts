@@ -1,5 +1,5 @@
 #!/bin/sh
-# Translate Markdown/TXT files using llama.cpp or DeepSeek (preserving formatting)
+# Translate Markdown/TXT files using llama.cpp, DeepSeek, or Kimi (preserving formatting)
 #
 # Markdown placeholder/tokenization strategy adapted from:
 #   https://github.com/rockbenben/md-translator
@@ -10,7 +10,7 @@
 #
 # Requires:
 #   uv (https://docs.astral.sh/uv/)
-#   llama.cpp server running, or DEEPSEEK_API_KEY for the DeepSeek backend
+#   llama.cpp server running, DEEPSEEK_API_KEY for DeepSeek, or KIMI_API_KEY for Kimi
 #
 # Usage:
 #   Windows:
@@ -26,11 +26,12 @@
 #   Non-interactive (skip menu):
 #     ./script.sh --model=gemma-3-12b-it --source=en --target=zh <file1.md>
 #     ./script.sh --backend=deepseek --source=en --target=zh <file1.md>
+#     ./script.sh --backend=kimi --source=en --target=zh <file1.md>
 #     LLM_TRANS_MODEL=gemma-3-12b-it LLM_TRANS_SRC=en LLM_TRANS_TGT=zh ./script.sh <file1.md>
 #
 # ── Built-in ENV defaults ─────────────────────────────────────────────────────
 # Set externally to skip the interactive menu. Precedence: --args > ENV > menu.
-#   LLM_BACKEND=llamacpp|deepseek
+#   LLM_BACKEND=llamacpp|deepseek|kimi
 #   LLM_TRANS_MODEL=gemma-3-12b-it
 #   LLM_TRANS_SRC=en
 #   LLM_TRANS_TGT=zh
@@ -85,7 +86,7 @@ fi
 # ── Model selection ──────────────────────────────────────────────────────────
 
 # Available models (display-name:model-tag)
-MODELS="Gemma-3-12b:gemma-3-12b-it TranslateGemma-12b:translategemma-12b-it-i1 DeepSeek-Flash:deepseek-flash"
+MODELS="Gemma-3-12b:gemma-3-12b-it TranslateGemma-12b:translategemma-12b-it-i1 DeepSeek-Flash:deepseek-flash Kimi-K3.2-Flash:kimi-k3.2-flash"
 BACKEND="${arg_backend:-${LLM_BACKEND:-}}"
 
 if [ -n "$arg_model" ]; then
@@ -94,6 +95,8 @@ elif [ -n "$LLM_TRANS_MODEL" ]; then
 	MODEL="$LLM_TRANS_MODEL"
 elif [ "$BACKEND" = "deepseek" ]; then
 	MODEL="deepseek-flash"
+elif [ "$BACKEND" = "kimi" ]; then
+	MODEL="kimi-k3.2-flash"
 else
 	echo "Select model:"
 	mnum=0
@@ -123,10 +126,11 @@ fi
 if [ -z "$BACKEND" ]; then
 	case "$MODEL" in
 	deepseek-*) BACKEND="deepseek" ;;
+	kimi* | k3*) BACKEND="kimi" ;;
 	*) BACKEND="llamacpp" ;;
 	esac
 fi
-if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ]; then
+if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ] && [ "$BACKEND" != "kimi" ]; then
 	echo "Error: Invalid backend: $BACKEND"
 	echo "Press Enter to exit..."
 	read
@@ -134,6 +138,12 @@ if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ]; then
 fi
 if [ "$BACKEND" = "deepseek" ] && [ -z "$DEEPSEEK_API_KEY" ]; then
 	echo "Error: DEEPSEEK_API_KEY is required for the DeepSeek backend"
+	echo "Press Enter to exit..."
+	read
+	exit 1
+fi
+if [ "$BACKEND" = "kimi" ] && [ -z "$KIMI_API_KEY" ]; then
+	echo "Error: KIMI_API_KEY is required for the Kimi backend"
 	echo "Press Enter to exit..."
 	read
 	exit 1
@@ -239,6 +249,8 @@ echo ""
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 if [ "$BACKEND" = "deepseek" ]; then
 	HOST="${DEEPSEEK_BASE_URL:-https://api.deepseek.com}"
+elif [ "$BACKEND" = "kimi" ]; then
+	HOST="${KIMI_BASE_URL:-https://api.kimi.com/coding/v1}"
 else
 	HOST="http://127.0.0.1:8010"
 fi

@@ -22,6 +22,11 @@ DEFAULT_EMBED_HOST = "http://127.0.0.1:8081"
 DEFAULT_RERANK_HOST = "http://127.0.0.1:8082"
 DEFAULT_DEEPSEEK_HOST = "https://api.deepseek.com"
 DEEPSEEK_MODEL_PREFIX = "deepseek-"
+DEFAULT_KIMI_HOST = "https://api.kimi.com/coding/v1"
+KIMI_MODEL_PREFIX = "kimi-"
+KIMI_DEFAULT_MODEL = "kimi-k3.2-flash"
+# Kimi Code's model ID for the default model is k3.2-flash.
+KIMI_API_MODEL_ALIASES = {"kimi-k3.2-flash": "k3.2-flash"}
 RETRY_DELAYS = (2, 4, 8)
 # DeepSeek expects bounded output; a too small value surfaces as truncation errors.
 DEEPSEEK_DEFAULT_MAX_TOKENS = 4096
@@ -357,40 +362,41 @@ def call_llamacpp(
     return content
 
 
-def call_deepseek(
+def _call_openai_compatible(
+    provider: str,
+    base_url: str,
+    api_key_env: str,
     prompt: str,
     model: Optional[str],
-    host: Optional[str],
     timeout: int,
     *,
     system_prompt: Optional[str] = None,
-    temperature: float = 0.3,
-    max_tokens: Optional[int] = DEEPSEEK_DEFAULT_MAX_TOKENS,
+    temperature: Optional[float] = 0.3,
+    max_tokens: Optional[int] = None,
+    extra_payload: Optional[dict] = None,
 ) -> str:
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
+    api_key = os.environ.get(api_key_env)
     if not api_key:
-        raise RuntimeError("DEEPSEEK_API_KEY is not set")
+        raise RuntimeError(f"{api_key_env} is not set")
 
-    base_url = (
-        os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
-    ).rstrip("/")
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
     messages.append({"role": "user", "content": prompt})
     payload = {
         "messages": messages,
-        "temperature": temperature,
         "stream": False,
-        "thinking": {"type": "disabled"},
+        **(extra_payload or {}),
     }
+    if temperature is not None:
+        payload["temperature"] = temperature
     if model:
         payload["model"] = model
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
 
     resp = requests.post(
-        f"{base_url}/chat/completions",
+        f"{base_url.rstrip('/')}/chat/completions",
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json; charset=utf-8",
@@ -401,21 +407,77 @@ def call_deepseek(
     resp.raise_for_status()
     choices = resp.json().get("choices", [])
     if not choices:
-        raise RuntimeError("DeepSeek returned no choices")
+        raise RuntimeError(f"{provider} returned no choices")
     choice = choices[0]
     if choice.get("finish_reason") == "length":
-        raise RuntimeError("DeepSeek response was truncated by max_tokens")
+        raise RuntimeError(f"{provider} response was truncated by max_tokens")
     content = choice.get("message", {}).get("content")
     if not content or not content.strip():
-        raise RuntimeError("DeepSeek returned empty content")
+        raise RuntimeError(f"{provider} returned empty content")
     return content.strip()
 
 
-def llm_backend(model: Optional[str]) -> str:
-    """Pick the backend from the model name: deepseek-* goes to the DeepSeek API."""
-    return (
-        "deepseek" if model and model.startswith(DEEPSEEK_MODEL_PREFIX) else "llamacpp"
+def call_deepseek(
+    prompt: str,
+    model: Optional[str],
+    host: Optional[str],
+    timeout: int,
+    *,
+    system_prompt: Optional[str] = None,
+    temperature: float = 0.3,
+    max_tokens: Optional[int] = DEEPSEEK_DEFAULT_MAX_TOKENS,
+) -> str:
+    base_url = os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
+    return _call_openai_compatible(
+        "DeepSeek",
+        base_url,
+        "DEEPSEEK_API_KEY",
+        prompt,
+        model,
+        timeout,
+        system_prompt=system_prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        extra_payload={"thinking": {"type": "disabled"}},
     )
+
+
+def call_kimi(
+    prompt: str,
+    model: Optional[str],
+    host: Optional[str],
+    timeout: int,
+    *,
+    system_prompt: Optional[str] = None,
+    temperature: Optional[float] = None,
+    max_tokens: Optional[int] = None,
+) -> str:
+    base_url = os.environ.get("KIMI_BASE_URL") or DEFAULT_KIMI_HOST
+    if not model or model == "kimi":
+        model = KIMI_DEFAULT_MODEL
+    model = KIMI_API_MODEL_ALIASES.get(model, model)
+    # K3.2 Flash always thinks and rejects thinking-disabled; temperature is fixed server-side.
+    return _call_openai_compatible(
+        "Kimi",
+        base_url,
+        "KIMI_API_KEY",
+        prompt,
+        model,
+        timeout,
+        system_prompt=system_prompt,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+
+
+def llm_backend(model: Optional[str]) -> str:
+    """Pick the backend from the model name: deepseek-* / kimi-* use hosted APIs."""
+    if model:
+        if model.startswith(DEEPSEEK_MODEL_PREFIX):
+            return "deepseek"
+        if model.startswith("kimi") or model.startswith("k3"):
+            return "kimi"
+    return "llamacpp"
 
 
 def call_llm(
@@ -432,9 +494,10 @@ def call_llm(
 ) -> str:
     """Call the backend implied by model, or the explicit backend.
 
-    `extra` is llama.cpp only; DeepSeek keeps its own fixed payload.
+    `extra` is llama.cpp only; DeepSeek/Kimi keep their own fixed payloads.
     """
-    if (backend or llm_backend(model)) == "deepseek":
+    selected = backend or llm_backend(model)
+    if selected == "deepseek":
         return call_deepseek(
             prompt,
             model,
@@ -443,6 +506,14 @@ def call_llm(
             system_prompt=system_prompt,
             temperature=temperature,
             max_tokens=max_tokens,
+        )
+    if selected == "kimi":
+        return call_kimi(
+            prompt,
+            model,
+            host,
+            timeout,
+            system_prompt=system_prompt,
         )
     return call_llamacpp(
         prompt,
@@ -467,7 +538,9 @@ def call_llm_retry(
         except Exception as e:
             last_err = e
             # Auth/config errors will not fix themselves.
-            if isinstance(e, RuntimeError) and "DEEPSEEK_API_KEY" in str(e):
+            if isinstance(e, RuntimeError) and any(
+                key in str(e) for key in ("DEEPSEEK_API_KEY", "KIMI_API_KEY")
+            ):
                 raise
             # Backend-level truncation/empty output won't fix itself by waiting.
             if isinstance(e, RuntimeError) and any(
@@ -538,7 +611,7 @@ def add_common_cli(
         "--host",
         type=str,
         default=host,
-        help=f"llama.cpp server host or DeepSeek base URL (default: {host or DEFAULT_HOST})",
+        help=f"llama.cpp server host or DeepSeek/Kimi base URL (default: {host or DEFAULT_HOST})",
     )
     parser.add_argument(
         "--timeout", type=int, default=60, help="Request timeout in seconds"
@@ -681,8 +754,7 @@ def validate_commit_message(raw: str) -> Optional[str]:
     subject = lines[0].strip()
     if len(subject) > 80 or not _COMMIT_SUBJECT_RE.fullmatch(subject):
         return None
-    body = [ln.rstrip() for ln in lines[1:]
-        if ln.strip().startswith("- ")][:3]
+    body = [ln.rstrip() for ln in lines[1:] if ln.strip().startswith("- ")][:3]
     return "\n".join([subject, "", *body]).rstrip() if body else subject
 
 
