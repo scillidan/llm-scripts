@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Translate SRT/VTT/TSV subtitles using llama.cpp, DeepSeek, or Kimi via subsetzer
 #
 # Command source (forked and rewritten):
@@ -68,14 +68,14 @@ done
 if [ $# -eq 0 ]; then
 	echo "Error: No files selected"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
 if ! command -v subsetzer >/dev/null 2>&1; then
 	echo "Error: subsetzer not found"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
@@ -154,7 +154,7 @@ select_other_language() {
 		total=$(echo "$OTHER_LANGUAGES" | wc -w)
 		echo ""
 		printf "Enter number or code (e.g. en, eng, English): "
-		read choice
+		read -r choice
 
 		if [ -z "$choice" ]; then
 			echo "Error: Selection required"
@@ -190,7 +190,7 @@ select_language() {
 			printf " [%s]" "$default"
 		fi
 		printf ": "
-		read choice
+		read -r choice
 
 		if [ -z "$choice" ] && [ -n "$default" ]; then
 			SELECTED="$default"
@@ -248,7 +248,7 @@ else
 		printf "  %d) %-22s %s\n" "$mnum" "$name" "$code"
 	done
 	printf "Choice [1]: "
-	read mchoice
+	read -r mchoice
 	mchoice=${mchoice:-1}
 
 	if echo "$mchoice" | grep -qE '^[0-9]+$'; then
@@ -256,7 +256,7 @@ else
 		if [ -z "$MODEL" ]; then
 			echo "Error: Invalid selection"
 			echo "Press Enter to exit..."
-			read
+			read -r _
 			exit 1
 		fi
 	else
@@ -274,19 +274,19 @@ fi
 if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ] && [ "$BACKEND" != "kimi" ]; then
 	echo "Error: Invalid backend: $BACKEND"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 if [ "$BACKEND" = "deepseek" ] && [ -z "$DEEPSEEK_API_KEY" ]; then
 	echo "Error: DEEPSEEK_API_KEY is required for the DeepSeek backend"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 if [ "$BACKEND" = "kimi" ] && [ -z "$KIMI_API_KEY" ]; then
 	echo "Error: KIMI_API_KEY is required for the Kimi backend"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
@@ -368,10 +368,10 @@ done
 
 if [ $error -ne 0 ]; then
 	echo "Press Enter to exit..."
-	read
+	read -r _
 else
 	printf "\nAll done. "
-	read -t 3 -p "Closing in 3s..." 2>/dev/null || echo ""
+	read -r -t 3 -p "Closing in 3s..." _ 2>/dev/null || echo ""
 fi
 
 exit $error

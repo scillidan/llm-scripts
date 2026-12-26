@@ -64,9 +64,11 @@ while (($#)); do
 		# Absolute, ~ and env-var paths are left for Python to expand.
 		case "$2" in
 		[A-Za-z]:* | /* | '~'* | '$'* | '%'*)
-			include_args+=(--include "$2") ;;
+			include_args+=(--include "$2")
+			;;
 		*)
-			include_args+=(--include "$(realpath -m -- "$SCRIPT_DIR/$2")") ;;
+			include_args+=(--include "$(realpath -m -- "$SCRIPT_DIR/$2")")
+			;;
 		esac
 		shift 2
 		;;

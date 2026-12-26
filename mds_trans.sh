@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Translate Markdown/TXT files using llama.cpp, DeepSeek, or Kimi (preserving formatting)
 #
 # Markdown placeholder/tokenization strategy adapted from:
@@ -72,14 +72,14 @@ done
 if [ $# -eq 0 ]; then
 	echo "Error: No files selected"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
 if ! command -v uv >/dev/null 2>&1; then
 	echo "Error: uv not found (https://docs.astral.sh/uv/)"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
@@ -107,7 +107,7 @@ else
 		printf "  %d) %-22s %s\n" "$mnum" "$name" "$code"
 	done
 	printf "Choice [1]: "
-	read mchoice
+	read -r mchoice
 	mchoice=${mchoice:-1}
 
 	if echo "$mchoice" | grep -qE '^[0-9]+$'; then
@@ -115,7 +115,7 @@ else
 		if [ -z "$MODEL" ]; then
 			echo "Error: Invalid selection"
 			echo "Press Enter to exit..."
-			read
+			read -r _
 			exit 1
 		fi
 	else
@@ -133,19 +133,19 @@ fi
 if [ "$BACKEND" != "llamacpp" ] && [ "$BACKEND" != "deepseek" ] && [ "$BACKEND" != "kimi" ]; then
 	echo "Error: Invalid backend: $BACKEND"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 if [ "$BACKEND" = "deepseek" ] && [ -z "$DEEPSEEK_API_KEY" ]; then
 	echo "Error: DEEPSEEK_API_KEY is required for the DeepSeek backend"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 if [ "$BACKEND" = "kimi" ] && [ -z "$KIMI_API_KEY" ]; then
 	echo "Error: KIMI_API_KEY is required for the Kimi backend"
 	echo "Press Enter to exit..."
-	read
+	read -r _
 	exit 1
 fi
 
@@ -176,7 +176,7 @@ else
 		printf "\n"
 	fi
 	printf "Enter number or code [30]: "
-	read choice
+	read -r choice
 	choice=${choice:-30}
 
 	if echo "$choice" | grep -qE '^[0-9]+$'; then
@@ -184,7 +184,7 @@ else
 		if [ -z "$SRC_LANG" ]; then
 			echo "Error: Invalid selection"
 			echo "Press Enter to exit..."
-			read
+			read -r _
 			exit 1
 		fi
 	else
@@ -221,7 +221,7 @@ else
 		printf "\n"
 	fi
 	printf "Enter number or code [22]: "
-	read choice
+	read -r choice
 	choice=${choice:-22}
 
 	if echo "$choice" | grep -qE '^[0-9]+$'; then
@@ -231,7 +231,7 @@ else
 		if [ -z "$TGT_LANG" ]; then
 			echo "Error: Invalid selection"
 			echo "Press Enter to exit..."
-			read
+			read -r _
 			exit 1
 		fi
 	else
@@ -269,7 +269,7 @@ fi
 
 if [ $error -ne 0 ]; then
 	echo "Press Enter to exit..."
-	read
+	read -r _
 fi
 
 exit $error
