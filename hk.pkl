@@ -1,0 +1,29 @@
+amends "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.19.0/hk@2.19.0#/Builtins.pkl"
+
+exclude = List("vendor", "build", ".git")
+
+local binary_excludes = List(
+  "*.png", "*.jpg", "*.gif", "*.ico", "*.woff", "*.woff2",
+  "*.ttf", "*.otf", "*.pdf", "*.zip", "*.gz", "*.xz"
+)
+
+steps {
+  ["trailing-whitespace"] = (Builtins.trailing_whitespace) { exclude = binary_excludes }
+  ["newlines"]            = (Builtins.newlines)            { exclude = binary_excludes }
+  ["merge-conflict"]      = Builtins.check_merge_conflict
+  ["large-files"]         = Builtins.check_added_large_files
+
+  ["shebang"] = Builtins.check_executables_have_shebangs
+
+  ["shfmt"] = new Step {
+    types = List("shell")
+    check = "shfmt -d {{files}}"
+    fix   = "shfmt -w {{files}}"
+  }
+  ["shellcheck"] = new Step {
+    types  = List("shell")
+    effect = "read"
+    check  = "shellcheck {{files}}"
+  }
+}
