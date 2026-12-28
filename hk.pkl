@@ -9,11 +9,11 @@ steps {
   ["shebang"] = Builtins.check_executables_have_shebangs
 
   ["ruff"] = Builtins.ruff
-  ["ruff-format"] = (Builtins.ruff_format) { depends = "ruff-check" }
+  ["ruff-format"] = (Builtins.ruff_format) { depends = "ruff" }
 
   ["shfmt"] = Builtins.shfmt
   ["shellcheck"] = Builtins.shellcheck
 
-  ["trailing-whitespace"] = (Builtins.trailing_whitespace) { exclude = binary_excludes }
-  ["newlines"] = (Builtins.newlines) { exclude = binary_excludes }
+  ["trailing-whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
 }
