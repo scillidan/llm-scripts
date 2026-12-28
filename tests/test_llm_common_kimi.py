@@ -48,9 +48,8 @@ class KimiTests(unittest.TestCase):
 
     def test_base_url_env_and_missing_key(self):
         env = {k: v for k, v in os.environ.items() if "KIMI" not in k}
-        with patch.dict(os.environ, env, clear=True):
-            with self.assertRaises(RuntimeError):
-                c.call_kimi("hi", "kimi-k3.2-flash", None, 10)
+        with patch.dict(os.environ, env, clear=True), self.assertRaises(RuntimeError):
+            c.call_kimi("hi", "kimi-k3.2-flash", None, 10)
         env["KIMI_API_KEY"] = "k"
         env["KIMI_BASE_URL"] = "https://example.test/v1/"
         resp = MagicMock()

@@ -44,7 +44,7 @@ def get_log(args) -> str:
         "--format=%s%n%b%n---",
         f"{args.base}..HEAD",
     ]
-    p = subprocess.run(cmd, capture_output=True)
+    p = subprocess.run(cmd, capture_output=True, check=False)
     if p.returncode:
         raise RuntimeError(
             p.stderr.decode("utf-8", "replace").strip()

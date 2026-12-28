@@ -27,7 +27,6 @@ from llm_utils.llm_common import (
     validate_commit_message,
 )
 
-
 COMMITCRAFT_USER_PREFIX = (
     "Synthesize a Conventional Commit message for this git diff:\n"
 )
@@ -55,7 +54,7 @@ def get_diff(args) -> str:
     # correct from any subdirectory of the repo (unlike a trailing ".").
     if args.exclude:
         cmd += ["--"] + [f":(exclude){p}" for p in args.exclude]
-    p = subprocess.run(cmd, capture_output=True)
+    p = subprocess.run(cmd, capture_output=True, check=False)
     if p.returncode:
         raise RuntimeError(
             p.stderr.decode("utf-8", "replace").strip()

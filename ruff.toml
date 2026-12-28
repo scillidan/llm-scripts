@@ -1,0 +1,2 @@
+# LLM and CLI boundaries intentionally fall back on broad Exception.
+lint.ignore = ["BLE001"]

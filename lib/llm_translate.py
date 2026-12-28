@@ -44,18 +44,15 @@
 # - v1: Initial unified translator (Ollama + llama.cpp).
 
 
+import argparse
 import json
 import os
 import re
-import argparse
 import sys
 
-from langdetect import detect, DetectorFactory
 from iso639 import Lang
-
+from langdetect import DetectorFactory, detect
 from llm_utils.llm_common import (
-    DEFAULT_DEEPSEEK_HOST,
-    DEFAULT_HOST,
     add_common_cli,
     call_llm_retry,
     emit,
@@ -64,7 +61,6 @@ from llm_utils.llm_common import (
     normalize_text,
     resolve_input,
 )
-
 
 DetectorFactory.seed = 0
 

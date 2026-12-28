@@ -42,17 +42,18 @@
 #   To verify your GGUF supports a language, check the tokenizer vocabulary
 #   or test with a short sentence via the llama.cpp /v1/chat/completions API.
 
+import argparse
+import json
 import os
 import re
+import signal
+import subprocess
 import sys
 import time
-import json
-import signal
-import argparse
-import subprocess
 
 import requests
-
+from iso639 import Lang
+from langdetect import DetectorFactory, detect
 from llm_utils.llm_common import (
     DEFAULT_KIMI_HOST,
     KIMI_DEFAULT_MODEL,
@@ -61,9 +62,6 @@ from llm_utils.llm_common import (
     call_llamacpp,
     normalize_text,
 )
-
-from langdetect import detect, DetectorFactory
-from iso639 import Lang
 
 DetectorFactory.seed = 0
 
@@ -404,19 +402,17 @@ _HALF_TO_FULL = {
 }
 _FULL_PUNCT_CHARS = "\uff0c\u3002\uff1f\uff01\uff1b\uff1a\uff08\uff09\u201c\u201d"
 _CJK_AND_CTX = r"\u4e00-\u9fff\u3400-\u4dbf" + _FULL_PUNCT_CHARS + "`"
-_RE_PUNCT_AFTER_CJK = re.compile(r"([{}])([,.\?!;:])".format(_CJK_AND_CTX))
-_RE_PUNCT_BEFORE_CJK = re.compile(r"([,.\?!;:])([{}])".format(_CJK_AND_CTX))
-_RE_PAREN_AFTER_CJK = re.compile(r"([{}])([()])".format(_CJK_AND_CTX))
-_RE_PAREN_BEFORE_CJK = re.compile(r"([()])([{}])".format(_CJK_AND_CTX))
+_RE_PUNCT_AFTER_CJK = re.compile(rf"([{_CJK_AND_CTX}])([,.\?!;:])")
+_RE_PUNCT_BEFORE_CJK = re.compile(rf"([,.\?!;:])([{_CJK_AND_CTX}])")
+_RE_PAREN_AFTER_CJK = re.compile(rf"([{_CJK_AND_CTX}])([()])")
+_RE_PAREN_BEFORE_CJK = re.compile(rf"([()])([{_CJK_AND_CTX}])")
 
 _FULL_PUNCT = "\uff0c\u3002\uff1f\uff01\uff1b\uff1a\uff08\uff09\u201c\u201d"
 _RE_FULL_PUNCT_SPACE = re.compile(
-    r"([{}\u4e00-\u9fff\u3400-\u4dbf])[ \t]+([{}\u4e00-\u9fff\u3400-\u4dbf])".format(
-        _FULL_PUNCT, _FULL_PUNCT
-    )
+    rf"([{_FULL_PUNCT}\u4e00-\u9fff\u3400-\u4dbf])[ \t]+([{_FULL_PUNCT}\u4e00-\u9fff\u3400-\u4dbf])"
 )
-_RE_PUNCT_TRAILING_SPACE = re.compile(r"([{}])[ \t]+".format(_FULL_PUNCT))
-_RE_PUNCT_LEADING_SPACE = re.compile(r"[ \t]+([{}])".format(_FULL_PUNCT))
+_RE_PUNCT_TRAILING_SPACE = re.compile(rf"([{_FULL_PUNCT}])[ \t]+")
+_RE_PUNCT_LEADING_SPACE = re.compile(rf"[ \t]+([{_FULL_PUNCT}])")
 
 
 def postprocess(text):
@@ -485,7 +481,7 @@ def _find_pid_by_port(host):
     port = port_match.group(1)
     try:
         result = subprocess.run(
-            ["netstat", "-ano"], capture_output=True, text=True, timeout=5
+            ["netstat", "-ano"], capture_output=True, text=True, timeout=5, check=False
         )
         m = re.search(rf"127\.0\.0\.1:{port}\s+.*?LISTENING\s+(\d+)", result.stdout)
         return int(m.group(1)) if m else None
@@ -498,7 +494,10 @@ def _kill_server(host):
     if pid:
         try:
             subprocess.run(
-                ["taskkill", "/f", "/pid", str(pid)], capture_output=True, timeout=5
+                ["taskkill", "/f", "/pid", str(pid)],
+                capture_output=True,
+                timeout=5,
+                check=False,
             )
             print(f"  Killed server process (PID {pid})", file=sys.stderr)
         except Exception as e:

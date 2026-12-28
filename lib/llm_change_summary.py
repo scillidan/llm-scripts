@@ -12,8 +12,6 @@ import argparse
 import re
 import subprocess
 import sys
-from functools import partial
-from typing import Optional
 
 from llm_utils.llm_common import (
     DEFAULT_HOST,
@@ -37,7 +35,7 @@ CHANGE_SUMMARY_REPAIR_HINT = (
 MAX_CHUNKS = 20
 
 
-def validate_change_summary(raw: str) -> Optional[str]:
+def validate_change_summary(raw: str) -> str | None:
     """Accept `<change>...</change>` (closed or not), return one clean line."""
     t = strip_fences(raw).strip()
     blocks = re.findall(r"<change>\s*(.*?)\s*</change>", t, re.DOTALL)
@@ -57,13 +55,22 @@ def get_diff(args) -> str:
     override = resolve_override_input(args, silent=args.silent)
     if override is not None:
         return override
-    cmd = ["git", "-c", "core.quotepath=false", "diff", "--no-color",
-           "--no-ext-diff", "--unified=3"]
+    cmd = [
+        "git",
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--unified=3",
+    ]
     cmd += ["--cached"] if args.source == "cached" else ["HEAD"]
-    p = subprocess.run(cmd, capture_output=True)
+    p = subprocess.run(cmd, capture_output=True, check=False)
     if p.returncode:
-        raise RuntimeError(p.stderr.decode("utf-8", "replace").strip()
-                           or "git diff failed (not a git repo?)")
+        raise RuntimeError(
+            p.stderr.decode("utf-8", "replace").strip()
+            or "git diff failed (not a git repo?)"
+        )
     return p.stdout.decode("utf-8", "replace")
 
 
@@ -89,9 +96,16 @@ def main():
         description="Summarize each changed file with commit-splitter-4b."
     )
     add_common_cli(parser)
-    parser.add_argument("--model", default="commit-splitter-4b", help="llama-swap alias")
-    parser.add_argument("--from", dest="source", choices=("cached", "head"),
-                        default="cached", help="Which diff to read (default: cached)")
+    parser.add_argument(
+        "--model", default="commit-splitter-4b", help="llama-swap alias"
+    )
+    parser.add_argument(
+        "--from",
+        dest="source",
+        choices=("cached", "head"),
+        default="cached",
+        help="Which diff to read (default: cached)",
+    )
     args = parser.parse_args()
     host = args.host or DEFAULT_HOST
 
@@ -107,23 +121,24 @@ def main():
         sys.exit(1)
 
     if args.debug:
-        print(f"Host: {host}\nModel: {args.model}\nChunks: {len(chunks)}",
-              file=sys.stderr)
+        print(
+            f"Host: {host}\nModel: {args.model}\nChunks: {len(chunks)}", file=sys.stderr
+        )
 
     out = []
     try:
         for path, chunk in chunks:
             summary = call_llm_validated(
-                chunk,                       # bare diff, no prefix, no system
+                chunk,  # bare diff, no prefix, no system
                 args.model,
                 host,
                 args.timeout,
                 validator=validate_change_summary,
                 attempts=3,
                 repair_hint=CHANGE_SUMMARY_REPAIR_HINT,
-                temperature=0,              # greedy, matches the probe
+                temperature=0,  # greedy, matches the probe
                 max_tokens=256,
-                extra=NO_THINK_EXTRA,        # NO stop here
+                extra=NO_THINK_EXTRA,  # NO stop here
             )
             if args.debug:
                 print(f"[chunk {path}] summary chars: {len(summary)}", file=sys.stderr)
@@ -133,6 +148,7 @@ def main():
         sys.exit(1)
 
     emit("\n".join(out), trailing_newline=False, copy=args.copy)
+
 
 if __name__ == "__main__":
     main()

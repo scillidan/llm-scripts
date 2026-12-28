@@ -40,7 +40,7 @@ def get_log(args) -> str:
         return override
     cmd = ["git", "log", "--no-merges", "--format=%s"]
     cmd += [args.range] if args.range else ["-n", str(args.limit)]
-    p = subprocess.run(cmd, capture_output=True)
+    p = subprocess.run(cmd, capture_output=True, check=False)
     if p.returncode:
         raise RuntimeError(
             p.stderr.decode("utf-8", "replace").strip()

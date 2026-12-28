@@ -46,9 +46,11 @@ def summarize_diff(text: str, limit: int = 2000) -> str:
     picked = []
     for line in text.splitlines():
         s = line.rstrip()
-        if s.startswith(DIFF_KEEP_PREFIXES):
-            picked.append(s)
-        elif s[:1] in "+-" and not s.startswith(("+++", "---")):
+        if (
+            s.startswith(DIFF_KEEP_PREFIXES)
+            or s[:1] in "+-"
+            and not s.startswith(("+++", "---"))
+        ):
             picked.append(s)
     return "\n".join(picked)[:limit]
 
@@ -73,6 +75,7 @@ def get_query(args) -> str:
             "--unified=3",
         ],
         capture_output=True,
+        check=False,
     )
     if p.returncode:
         raise RuntimeError(
@@ -86,6 +89,7 @@ def get_history(limit: int):
     p = subprocess.run(
         ["git", "log", "--no-merges", "-n", str(limit), "--format=%s"],
         capture_output=True,
+        check=False,
     )
     if p.returncode:
         raise RuntimeError(

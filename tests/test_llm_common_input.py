@@ -26,7 +26,7 @@ class FakeStdin:
 
 class InputTests(unittest.TestCase):
     def ns(self, **kw):
-        base = dict(message=None, clipboard=False, stdin=False)
+        base = {"message": None, "clipboard": False, "stdin": False}
         base.update(kw)
         return SimpleNamespace(**base)
 
@@ -45,7 +45,7 @@ class InputTests(unittest.TestCase):
     def test_auto_stdin(self):
         old = sys.stdin
         try:
-            sys.stdin = FakeStdin("from-pipe\r\nsecond\r\n".encode("utf-8"))
+            sys.stdin = FakeStdin(b"from-pipe\r\nsecond\r\n")
             self.assertEqual(
                 c.resolve_input(self.ns(), silent=True), "from-pipe\nsecond"
             )

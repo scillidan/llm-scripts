@@ -35,11 +35,8 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Optional
 
 from llm_utils.llm_common import (
-    DEFAULT_DEEPSEEK_HOST,
-    DEFAULT_HOST,
     add_common_cli,
     call_llm_retry,
     emit,
@@ -48,7 +45,6 @@ from llm_utils.llm_common import (
     normalize_text,
     resolve_input,
 )
-
 
 DEFAULT_ABBR_PROMPT = (
     "Return the common English abbreviation for the given word or phrase. "
@@ -190,7 +186,7 @@ def main():
         abbr = None
         length = args.character_length
 
-        def matches_length(value: str) -> bool:
+        def matches_length(value: str, length=length) -> bool:
             return not length or len(value) == length
 
         if normalized in include_table and matches_length(include_table[normalized]):

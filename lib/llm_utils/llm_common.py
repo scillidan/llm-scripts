@@ -1,18 +1,17 @@
 import argparse
+import io
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
 import sys
-import io
-import os
 import time
 import unicodedata
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import requests
-
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -65,7 +64,7 @@ def normalize_text(text: str, *, casefold: bool = False) -> str:
     text = clean_surrogates(text)
     try:
         text = unicodedata.normalize("NFKC", text)
-    except Exception:
+    except ValueError:
         pass
     for ch in BAD_CHARS:
         text = text.replace(ch, "")
@@ -86,7 +85,7 @@ def safe_json_dumps(obj: dict, ensure_ascii: bool = False) -> str:
 def decode_input_bytes(data: bytes) -> str:
     if not data:
         return ""
-    if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16")
     if data.startswith(b"\xef\xbb\xbf"):
         return data[3:].decode("utf-8")
@@ -237,7 +236,7 @@ def _clipboard_commands():
 
 
 def _run_clipboard_command(cmd, input_bytes=None) -> bytes:
-    p = subprocess.run(cmd, input=input_bytes, capture_output=True)
+    p = subprocess.run(cmd, input=input_bytes, capture_output=True, check=False)
     if p.returncode:
         err = p.stderr.decode("utf-8", "replace").strip()
         raise RuntimeError(err or f"{cmd[0]} failed")
@@ -301,7 +300,7 @@ def resolve_input(args, *, silent: bool = False, auto_stdin: bool = True) -> str
     )
 
 
-def resolve_override_input(args, *, silent: bool = False) -> Optional[str]:
+def resolve_override_input(args, *, silent: bool = False) -> str | None:
     if args.clipboard and args.stdin:
         _fail_input("Cannot combine --clipboard and --stdin", silent, 2)
     if args.clipboard:
@@ -313,14 +312,14 @@ def resolve_override_input(args, *, silent: bool = False) -> Optional[str]:
 
 def call_llamacpp(
     prompt: str,
-    model: Optional[str],
+    model: str | None,
     host: str,
     timeout: int,
     *,
-    system_prompt: Optional[str] = None,
+    system_prompt: str | None = None,
     temperature: float = 0.3,
     max_tokens: int = 512,
-    extra: Optional[dict] = None,
+    extra: dict | None = None,
 ) -> str:
     url = f"{host.rstrip('/')}/v1/chat/completions"
     messages = []
@@ -367,13 +366,13 @@ def _call_openai_compatible(
     base_url: str,
     api_key_env: str,
     prompt: str,
-    model: Optional[str],
+    model: str | None,
     timeout: int,
     *,
-    system_prompt: Optional[str] = None,
-    temperature: Optional[float] = 0.3,
-    max_tokens: Optional[int] = None,
-    extra_payload: Optional[dict] = None,
+    system_prompt: str | None = None,
+    temperature: float | None = 0.3,
+    max_tokens: int | None = None,
+    extra_payload: dict | None = None,
 ) -> str:
     api_key = os.environ.get(api_key_env)
     if not api_key:
@@ -419,13 +418,13 @@ def _call_openai_compatible(
 
 def call_deepseek(
     prompt: str,
-    model: Optional[str],
-    host: Optional[str],
+    model: str | None,
+    host: str | None,
     timeout: int,
     *,
-    system_prompt: Optional[str] = None,
+    system_prompt: str | None = None,
     temperature: float = 0.3,
-    max_tokens: Optional[int] = DEEPSEEK_DEFAULT_MAX_TOKENS,
+    max_tokens: int | None = DEEPSEEK_DEFAULT_MAX_TOKENS,
 ) -> str:
     base_url = os.environ.get("DEEPSEEK_BASE_URL") or DEFAULT_DEEPSEEK_HOST
     return _call_openai_compatible(
@@ -444,13 +443,13 @@ def call_deepseek(
 
 def call_kimi(
     prompt: str,
-    model: Optional[str],
-    host: Optional[str],
+    model: str | None,
+    host: str | None,
     timeout: int,
     *,
-    system_prompt: Optional[str] = None,
-    temperature: Optional[float] = None,
-    max_tokens: Optional[int] = None,
+    system_prompt: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> str:
     base_url = os.environ.get("KIMI_BASE_URL") or DEFAULT_KIMI_HOST
     if not model or model == "kimi":
@@ -470,27 +469,27 @@ def call_kimi(
     )
 
 
-def llm_backend(model: Optional[str]) -> str:
+def llm_backend(model: str | None) -> str:
     """Pick the backend from the model name: deepseek-* / kimi-* use hosted APIs."""
     if model:
         if model.startswith(DEEPSEEK_MODEL_PREFIX):
             return "deepseek"
-        if model.startswith("kimi") or model.startswith("k3"):
+        if model.startswith(("kimi", "k3")):
             return "kimi"
     return "llamacpp"
 
 
 def call_llm(
     prompt: str,
-    model: Optional[str],
-    host: Optional[str],
+    model: str | None,
+    host: str | None,
     timeout: int,
     *,
-    system_prompt: Optional[str] = None,
+    system_prompt: str | None = None,
     temperature: float = 0.3,
     max_tokens: int = 512,
-    backend: Optional[str] = None,
-    extra: Optional[dict] = None,
+    backend: str | None = None,
+    extra: dict | None = None,
 ) -> str:
     """Call the backend implied by model, or the explicit backend.
 
@@ -528,7 +527,7 @@ def call_llm(
 
 
 def call_llm_retry(
-    prompt: str, model: Optional[str], host: Optional[str], timeout: int, **kwargs
+    prompt: str, model: str | None, host: str | None, timeout: int, **kwargs
 ) -> str:
     """call_llm with retries; client errors other than 429 are raised immediately."""
     last_err = None
@@ -563,7 +562,7 @@ def call_llm_retry(
     )
 
 
-def format_html(main_text: str, original: Optional[str] = None) -> str:
+def format_html(main_text: str, original: str | None = None) -> str:
     lines = main_text.split("\n")
     parts = ['<div style="margin: 0; padding: 0;">']
     for i, line in enumerate(lines):
@@ -602,7 +601,7 @@ def emit(
 
 def add_common_cli(
     parser,
-    host: Optional[str] = None,
+    host: str | None = None,
     *,
     text_input: bool = False,
     message_help: str = "Input text",
@@ -671,14 +670,14 @@ def strip_fences(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-Validator = Callable[[str], Optional[str]]
+Validator = Callable[[str], str | None]
 # A validator returns the cleaned/normalized text (pass) or None (reject).
 
 
 def call_llm_validated(
     prompt: str,
-    model: Optional[str],
-    host: Optional[str],
+    model: str | None,
+    host: str | None,
     timeout: int,
     *,
     validator: Validator,
@@ -737,7 +736,7 @@ COMMIT_REPAIR_HINT = (
 )
 
 
-def validate_commit_message(raw: str) -> Optional[str]:
+def validate_commit_message(raw: str) -> str | None:
     """Conventional Commits validator: normalized message, or None.
 
     Only the subject is strictly enforced (type whitelist, optional scope,
@@ -765,7 +764,7 @@ CHANGELOG_REPAIR_HINT = (
 )
 
 
-def validate_changelog(raw: str, *, one_line: bool = False) -> Optional[str]:
+def validate_changelog(raw: str, *, one_line: bool = False) -> str | None:
     """Keep-a-Changelog bullets: normalized text, or None."""
     lines = [
         ln.strip()
@@ -795,7 +794,7 @@ PR_REPAIR_HINT = (
 )
 
 
-def validate_pr_desc(raw: str) -> Optional[str]:
+def validate_pr_desc(raw: str) -> str | None:
     """PR title + <=3 bullets: normalized text, or None."""
     lines = [ln.rstrip() for ln in strip_fences(raw).splitlines()]
     while lines and (
@@ -891,8 +890,8 @@ def _embed_chunk(texts, host, model, timeout, endpoint):
 
 def call_embed(
     texts,
-    host: Optional[str] = None,
-    model: Optional[str] = None,
+    host: str | None = None,
+    model: str | None = None,
     timeout: int = 60,
     endpoint: str = "/v1/embeddings",
     batch_size: int = 64,
@@ -911,12 +910,12 @@ def call_embed(
 def call_rerank(
     query: str,
     documents,
-    host: Optional[str] = None,
-    model: Optional[str] = None,
+    host: str | None = None,
+    model: str | None = None,
     timeout: int = 60,
     endpoint: str = "/v1/rerank",
     debug: bool = False,
-) -> Optional[list]:
+) -> list | None:
     """Optional reranker: return document indices by relevance, or None on any failure.
 
     llama.cpp's rerank endpoint/flags vary by build. None means the caller

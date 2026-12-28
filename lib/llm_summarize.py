@@ -23,7 +23,6 @@ import argparse
 import sys
 
 from llm_utils.llm_common import (
-    DEFAULT_DEEPSEEK_HOST,
     DEFAULT_HOST,
     add_common_cli,
     call_llm_retry,
@@ -33,7 +32,6 @@ from llm_utils.llm_common import (
     normalize_text,
     resolve_input,
 )
-
 
 DEFAULT_PROMPT = (
     "Summarize the following text in bullet points. "

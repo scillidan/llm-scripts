@@ -23,8 +23,6 @@ import argparse
 import sys
 
 from llm_utils.llm_common import (
-    DEFAULT_DEEPSEEK_HOST,
-    DEFAULT_HOST,
     add_common_cli,
     call_llm_retry,
     emit,
@@ -33,7 +31,6 @@ from llm_utils.llm_common import (
     normalize_text,
     resolve_input,
 )
-
 
 DEFAULT_PROMPT = (
     "Explain the following concept in very simple terms for a beginner who is not a native English speaker. "
